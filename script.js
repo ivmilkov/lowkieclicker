@@ -101,6 +101,29 @@
       { min: 1000000000, max: Infinity, title: 'CEO' }
     ];
 
+    // слово «лоуки» в игре меняется на выбранный скин (если он куплен и надет)
+    // name — в званиях и названиях, many/manyGen — «летают иквоны», «поймай больше иквонов»
+    const SKIN_WORDS = {
+      def:    { name: 'лоуки',  many: 'лоуки',  manyGen: 'лоуки',   Name: 'Лоуки' },
+      eikwon: { name: 'eikwon', many: 'иквоны', manyGen: 'иквонов', Name: 'eikwon' },
+      sorie:  { name: 'sorie',  many: 'сори',   manyGen: 'сори',    Name: 'sorie' }
+    };
+    function skinWord(){
+      const eq = state.skins && state.skins.equipped;
+      return (eq && SKIN_WORDS[eq] && state.skins.owned && state.skins.owned[eq]) ? SKIN_WORDS[eq] : SKIN_WORDS.def;
+    }
+    // все тексты в index.html с пометкой data-skin="name|many|manyGen|Name"
+    let skinTextsKey = null;
+    function applySkinTexts(){
+      const w = skinWord();
+      if (skinTextsKey === w.name) return;
+      skinTextsKey = w.name;
+      document.querySelectorAll('[data-skin]').forEach(el => {
+        const v = w[el.getAttribute('data-skin')];
+        if (v) el.textContent = v;
+      });
+    }
+
     // прокачка прибыли за клик
     const MULTICLICK_TIERS = [
       { cost: 10000, add: 1, max: 5 },
@@ -130,6 +153,23 @@
       { cost: 1000000000, add: 10000, max: 5 }
     ];
 
+    // прокачка награды за пойманного маленького лоуки: стоимость → сколько монет добавляется к награде за каждого пойманного
+    // max — сколько раз можно купить уровень по этой цене (1 = каждый уровень покупается один раз)
+    const MINI_BASE_REWARD = 100;
+    const MULTIMINI_TIERS = [
+      { cost: 100000, add: 1000, max: 1 },
+      { cost: 200000, add: 5000, max: 1 },
+      { cost: 500000, add: 10000, max: 1 },
+      { cost: 1000000, add: 25000, max: 1 },
+      { cost: 2000000, add: 50000, max: 1 },
+      { cost: 5000000, add: 100000, max: 1 },
+      { cost: 10000000, add: 250000, max: 1 },
+      { cost: 50000000, add: 500000, max: 1 },
+      { cost: 100000000, add: 1000000, max: 1 },
+      { cost: 500000000, add: 5000000, max: 1 },
+      { cost: 1000000000, add: 10000000, max: 1 }
+    ];
+
     // база данных локальная
     let state = {
       total:0,
@@ -143,6 +183,7 @@
       lastTapTs: 0,
       multiclick: { totalBonus: 0, currentTier: 0, purchasesInTier: 0 },
       multienergy: { totalBonus: 0, currentTier: 0, purchasesInTier: 0 },
+      multimini: { totalBonus: 0, currentTier: 0, purchasesInTier: 0 },
       stockExchange: { active: false, startTs: 0, lastClaimTs: 0 },
       history: [], // {id, type, title, amount, date}
       support: { tickets: [] },
@@ -359,6 +400,19 @@
           } else {
             state.multienergy = { totalBonus: 0, currentTier: 0, purchasesInTier: 0 };
           }
+          if(parsed.casino && typeof parsed.casino === 'object') state.casino = parsed.casino; // лудка (casino.js)
+          if(parsed.multimini && typeof parsed.multimini === 'object'){
+            state.multimini = parsed.multimini;
+            state.multimini.totalBonus = Number(state.multimini.totalBonus) || 0;
+            state.multimini.currentTier = Number(state.multimini.currentTier) || 0;
+            state.multimini.purchasesInTier = Number(state.multimini.purchasesInTier) || 0;
+          } else if(state.upgrades.miniBoost){
+            // раньше было одноразовое улучшение за 100 000 монет: засчитываем его как первый уровень новой прокачки
+            state.multimini = { totalBonus: MULTIMINI_TIERS[0].add, currentTier: 1, purchasesInTier: 0 };
+            state.upgrades.miniBoost = false;
+          } else {
+            state.multimini = { totalBonus: 0, currentTier: 0, purchasesInTier: 0 };
+          }
           if(parsed.stockExchange && typeof parsed.stockExchange === 'object'){
             state.stockExchange = parsed.stockExchange;
             state.stockExchange.active = !!state.stockExchange.active;
@@ -416,7 +470,7 @@
 
     // монеты за поимку маленького лоуки
     function getMiniReward(){
-      return (state.upgrades && state.upgrades.miniBoost) ? 1000 : 100;
+      return MINI_BASE_REWARD + ((state.multimini && state.multimini.totalBonus) || 0);
     }
 
     function getMaxEnergy(){
@@ -554,13 +608,14 @@
         const lv = levels[i];
         if (total >= lv.min && total < lv.max) {
           const progress = ((total - lv.min) / (lv.max - lv.min)) * 100;
-          return { level: i + 1, title: lv.title, progress: Math.min(100, Math.max(0, progress)), maxLevel: levels.length };
+          return { level: i + 1, title: lv.title.replace(/лоуки/g, skinWord().name), progress: Math.min(100, Math.max(0, progress)), maxLevel: levels.length };
         }
       }
-      return { level: levels.length, title: levels[levels.length - 1].title, progress: 100, maxLevel: levels.length };
+      return { level: levels.length, title: levels[levels.length - 1].title.replace(/лоуки/g, skinWord().name), progress: 100, maxLevel: levels.length };
     }
 
     function updateUI(){
+      applySkinTexts();
       totalTop.innerHTML = formatWithSmallDecimal(state.total);
       perClickEl.textContent = getPerClick();
       if(diamondsTopEl){ diamondsTopEl.textContent = formatNum(state.diamonds?.total||0); }
@@ -601,9 +656,8 @@
       setTimeout(()=>el.remove(),700);
     }
 
-    // логика тапа (Обычные одиночные клики)
-    tapArea.addEventListener('click', (e)=>{
-      if (state.holdToTap) return; // Пропускаем клик если включен автофарм по зажатию, так как он обрабатывается отдельно
+    // логика тапа: каждый палец — отдельный тап (можно тапать 3–4 пальцами одновременно, как в хамстере)
+    function tapAt(x, y){
       state.lastTapTs = Date.now();
       accrueEnergy();
       if(state.energyCurrent < 1) return;
@@ -616,8 +670,60 @@
         state.energyCurrent = newMax;
         state.lastEnergyRegen = Date.now();
       }
-      updateUI(); save();
-      showPop(e.clientX, e.clientY, add);
+      showPop(x, y, add);
+      // наклон картинки в сторону тапа
+      const rect = tapArea.getBoundingClientRect();
+      const DEG = 25;
+      tapArea.style.setProperty('--tiltX', `${((y - rect.top - rect.height / 2) / rect.height) * DEG}deg`);
+      tapArea.style.setProperty('--tiltY', `${((x - rect.left - rect.width / 2) / rect.width) * -DEG}deg`);
+      clearTimeout(tapArea._tiltTimer);
+      tapArea._tiltTimer = setTimeout(() => {
+        tapArea.style.setProperty('--tiltX', '0deg');
+        tapArea.style.setProperty('--tiltY', '0deg');
+      }, 300);
+    }
+    // интерфейс и сохранение — не чаще раза за кадр, чтобы быстрые тапы несколькими пальцами не тормозили
+    let tapFlushPending = false;
+    function flushTaps(){
+      if(tapFlushPending) return;
+      tapFlushPending = true;
+      requestAnimationFrame(() => { tapFlushPending = false; updateUI(); save(); });
+    }
+
+    // pan-x pan-y: страницу можно листать пальцем, даже начиная с картинки; щипок-зум отключён
+    tapArea.style.touchAction = 'pan-x pan-y';
+    let lastTouchTapTs = 0;
+    const touchStarts = new Map(); // id пальца -> где и когда он коснулся
+    // телефон: палец, который коснулся и почти не сдвинулся, считается тапом (каждый палец отдельно).
+    // если палец поехал (листаешь страницу) — тап не засчитывается
+    tapArea.addEventListener('touchstart', (e) => {
+      for (const t of e.changedTouches) touchStarts.set(t.identifier, { x: t.clientX, y: t.clientY, ts: Date.now() });
+    }, { passive: true });
+    tapArea.addEventListener('touchend', (e) => {
+      lastTouchTapTs = Date.now(); // чтобы следом пришедший «клик» не засчитался второй раз
+      if (state.holdToTap) { for (const t of e.changedTouches) touchStarts.delete(t.identifier); return; } // автофарм по зажатию обрабатывается отдельно
+      let any = false;
+      for (const t of e.changedTouches) {
+        const st = touchStarts.get(t.identifier);
+        touchStarts.delete(t.identifier);
+        if (!st) continue;
+        const moved = Math.hypot(t.clientX - st.x, t.clientY - st.y);
+        if (moved > 10 || Date.now() - st.ts > 600) continue; // это свайп или долгое нажатие
+        tapAt(t.clientX, t.clientY);
+        any = true;
+      }
+      if (any) flushTaps();
+    }, { passive: true });
+    tapArea.addEventListener('touchcancel', (e) => {
+      lastTouchTapTs = Date.now();
+      for (const t of e.changedTouches) touchStarts.delete(t.identifier); // браузер начал листать — тапа нет
+    }, { passive: true });
+    // компьютер: обычный клик мышкой
+    tapArea.addEventListener('click', (e)=>{
+      if (state.holdToTap) return;
+      if (Date.now() - lastTouchTapTs < 800) return; // этот тап уже засчитан пальцем
+      tapAt(e.clientX, e.clientY);
+      flushTaps();
     });
 
    // ЛОГИКА АВТОФАРМА (по зажатию на картинке + ведению пальцем/мышкой)
@@ -794,12 +900,14 @@
 
     // хранилище улучшений
     const UPGRADE_COST = 100000;
-    const UPGRADE_MINIBOOST_COST = 100000;
     const STOCK_EXCHANGE_COST = 567;
     const buyPlus20Btn = document.getElementById('buyPlus20');
     const upgradeHint = document.getElementById('upgradeHint');
-    const buyMiniBoostBtn = document.getElementById('buyMiniBoost');
-    const upgradeHintMini = document.getElementById('upgradeHintMini');
+    const buyMultiminiBtn = document.getElementById('buyMultimini');
+    const multiminiTitle = document.getElementById('multiminiTitle');
+    const multiminiPrice = document.getElementById('multiminiPrice');
+    const multiminiDesc = document.getElementById('multiminiDesc');
+    const upgradeHintMultimini = document.getElementById('upgradeHintMultimini');
     const buyPassiveBtn = document.getElementById('buyPassive');
     const upgradeHintPassive = document.getElementById('upgradeHintPassive');
     const passiveTitle = document.getElementById('passiveTitle');
@@ -835,19 +943,28 @@
         upgradeHint.textContent = affordable ? '' : `нужно ещё ${formatNum(Math.max(0, UPGRADE_COST - state.total))} монет`;
       }
 
-      // маленький лоуки апгрейд
-      const boughtMini = !!(state.upgrades && state.upgrades.miniBoost);
-      if(boughtMini){
-        buyMiniBoostBtn.textContent = 'куплено';
-        buyMiniBoostBtn.classList.add('disabled');
-        buyMiniBoostBtn.disabled = true;
-        if(upgradeHintMini) upgradeHintMini.textContent = 'активно: за пойманный маленькийлоуки ты получаешь +1000';
+      // прокачка награды за маленького лоуки
+      const miniTierIndex = state.multimini.currentTier;
+      if (miniTierIndex >= MULTIMINI_TIERS.length) {
+        multiminiTitle.textContent = `прокачка маленького ${skinWord().name}`;
+        multiminiPrice.textContent = 'максимум достигнут';
+        multiminiDesc.textContent = `за каждого пойманного маленького ${skinWord().name} ты получаешь ${formatNum(getMiniReward())} монет`;
+        buyMultiminiBtn.textContent = 'максимум';
+        buyMultiminiBtn.classList.add('disabled');
+        buyMultiminiBtn.disabled = true;
+        upgradeHintMultimini.textContent = 'все уровни завершены';
       } else {
-        const affordableMini = state.total >= UPGRADE_MINIBOOST_COST;
-        buyMiniBoostBtn.textContent = affordableMini ? 'купить' : 'недостаточно монет';
-        buyMiniBoostBtn.classList.toggle('disabled', !affordableMini);
-        buyMiniBoostBtn.disabled = !affordableMini;
-        if(upgradeHintMini) upgradeHintMini.textContent = affordableMini ? '' : `нужно ещё ${formatNum(Math.max(0, UPGRADE_MINIBOOST_COST - state.total))} монет`;
+        const tier = MULTIMINI_TIERS[miniTierIndex];
+        const affordable = state.total >= tier.cost;
+        multiminiTitle.textContent = `прокачка маленького ${skinWord().name}`;
+        multiminiPrice.textContent = `стоимость: ${formatNum(tier.cost)} монет`;
+        multiminiDesc.textContent = `прибавляет +${formatNum(tier.add)} монет к награде за каждого пойманного маленького ${skinWord().name}`;
+        buyMultiminiBtn.textContent = affordable ? 'купить' : 'недостаточно монет';
+        buyMultiminiBtn.classList.toggle('disabled', !affordable);
+        buyMultiminiBtn.disabled = !affordable;
+        upgradeHintMultimini.textContent = affordable
+          ? `сейчас за каждого пойманного: +${formatNum(getMiniReward())} монет`
+          : `нужно ещё ${formatNum(Math.max(0, tier.cost - state.total))} монет; сейчас за каждого пойманного: +${formatNum(getMiniReward())} монет`;
       }
 
       const level = state.passive?.level || 0;
@@ -976,16 +1093,23 @@
       });
     });
 
-    // покупка апгрейда маленького лоуки
-    buyMiniBoostBtn.addEventListener('click', ()=>{
-      if(state.upgrades?.miniBoost) return; // уже куплено
-      if(state.total < UPGRADE_MINIBOOST_COST) return; // страховка
-      
-      openConfirm('Маленький Лоуки Апгрейд', `${formatNum(UPGRADE_MINIBOOST_COST)} монет`, () => {
-        state.total -= UPGRADE_MINIBOOST_COST;
-        if(!state.upgrades) state.upgrades = {};
-        state.upgrades.miniBoost = true;
-        addHistory('spend', 'Маленький Лоуки Апгрейд', `-${formatNum(UPGRADE_MINIBOOST_COST)} монет`);
+    // покупка прокачки маленького лоуки
+    buyMultiminiBtn.addEventListener('click', ()=>{
+      const tierIndex = state.multimini.currentTier;
+      if (tierIndex >= MULTIMINI_TIERS.length) return;
+      const tier = MULTIMINI_TIERS[tierIndex];
+      if (state.multimini.purchasesInTier >= tier.max) return;
+      if (state.total < tier.cost) return;
+
+      openConfirm(`Прокачку маленького ${skinWord().name}`, `${formatNum(tier.cost)} монет`, () => {
+        state.total -= tier.cost;
+        state.multimini.totalBonus += tier.add;
+        state.multimini.purchasesInTier += 1;
+        if (state.multimini.purchasesInTier >= tier.max) {
+          state.multimini.currentTier += 1;
+          state.multimini.purchasesInTier = 0;
+        }
+        addHistory('spend', `Прокачка маленького ${skinWord().name}`, `-${formatNum(tier.cost)} монет`);
         save(); updateUI();
       });
     });
@@ -1663,7 +1787,7 @@ spinBtn.addEventListener('click', ()=>{
       gameArea.querySelectorAll('.lowki, .bomb').forEach(n=>n.remove());
       miniGameModal.style.display='none';
       showAlert(`бах! нажал бомбу — игра окончена. поймано: ${caught}. заработано: ${earnedThisGame} монет`);
-      addHistory('income', 'Маленький Лоуки', `+${formatNum(earnedThisGame)} монет`);
+      addHistory('income', `Маленький ${skinWord().Name}`, `+${formatNum(earnedThisGame)} монет`);
       localStorage.removeItem(MINI_GAME_KEY);
       updateUI(); refreshCooldown();
     }
@@ -1673,7 +1797,7 @@ spinBtn.addEventListener('click', ()=>{
       gameArea.querySelectorAll('.lowki').forEach(n=>n.remove());
       miniGameModal.style.display='none';
       showAlert(`время вышло! поймано: ${caught}. заработано: ${earnedThisGame} монет`);
-      addHistory('income', 'Маленький Лоуки', `+${formatNum(earnedThisGame)} монет`);
+      addHistory('income', `Маленький ${skinWord().Name}`, `+${formatNum(earnedThisGame)} монет`);
       localStorage.removeItem(MINI_GAME_KEY);
       updateUI(); refreshCooldown();
     }
@@ -1797,64 +1921,7 @@ spinBtn.addEventListener('click', ()=>{
 
     setInterval(()=>{ accrueEnergy(); updateEnergyDisplay(); }, 100);
 
-    // лотерея за алмазы логика
-    const startLotteryBtn = document.getElementById('startLottery');
-    const lotteryModal = document.getElementById('lotteryModal');
-    const cancelLotteryBtn = document.getElementById('cancelLottery');
-    const buyLottery1Btn = document.getElementById('buyLottery1');
-    const buyLottery2Btn = document.getElementById('buyLottery2');
-    const buyLottery3Btn = document.getElementById('buyLottery3');
-    const buyLottery4Btn = document.getElementById('buyLottery4');
-
-    const LOTTERY_TICKETS = [
-      { id: 1, cost: 1, maxWin: 10 },
-      { id: 2, cost: 100, maxWin: 1000 },
-      { id: 3, cost: 1000, maxWin: 10000 },
-      { id: 4, cost: 10000, maxWin: 1000000 }
-    ];
-
-    function playLottery(ticket) {
-      const currentDiamonds = state.diamonds.total || 0;
-      if (currentDiamonds < ticket.cost) {
-        showAlert('недостаточно алмазов для покупки!');
-        return;
-      }
-
-      openConfirm(`Лотерейный билет #${ticket.id}`, `${formatNum(ticket.cost)} алмазов`, () => {
-        state.diamonds.total -= ticket.cost;
-        let win = 0;
-        if (Math.random() >= 0.9) { // 10% шанс выиграть что-то
-          win = Math.floor(Math.random() * ticket.maxWin) + 1;
-        }
-        state.diamonds.total += win;
-        
-        const historyMsg = win > 0 ? `Выигрыш +${win}` : `Проигрыш -${ticket.cost}`;
-        const historyType = win > 0 ? 'income' : 'spend';
-        addHistory(historyType, 'Лотерея', historyMsg + ' алм.');
-
-        save();
-        updateUI();
-        lotteryModal.style.display = 'none';
-        if (win > 0) {
-          showAlert(`поздравляем! вы выиграли ${formatNum(win)} алмазов!`);
-        } else {
-          showAlert(`увы, вы ничего не выиграли. попробуйте еще раз!`);
-        }
-      });
-    }
-
-    startLotteryBtn.addEventListener('click', () => {
-      lotteryModal.style.display = 'flex';
-    });
-
-    cancelLotteryBtn.addEventListener('click', () => {
-      lotteryModal.style.display = 'none';
-    });
-
-    buyLottery1Btn.addEventListener('click', () => playLottery(LOTTERY_TICKETS[0]));
-    buyLottery2Btn.addEventListener('click', () => playLottery(LOTTERY_TICKETS[1]));
-    buyLottery3Btn.addEventListener('click', () => playLottery(LOTTERY_TICKETS[2]));
-    buyLottery4Btn.addEventListener('click', () => playLottery(LOTTERY_TICKETS[3]));
+    // лотерея убрана в v3.1 — вместо неё лудка (casino.js)
 
 // функция для рендера списков лидеров (изза локальной бд он только один)
 function renderLeaders() {
@@ -2264,23 +2331,7 @@ if (aiTriggerBtn && aiModal && closeAiBtn && aiMessageEl) {
 }
     load();
 
-// анимация тапа (применяется для единичных кликов)
-const circle = document.getElementById('tapArea');
-circle.addEventListener('click', (event) => {
-if (state.energyCurrent < 1) return;
-  const rect = circle.getBoundingClientRect();
-  const offsetX = event.clientX - rect.left - rect.width / 2;
-  const offsetY = event.clientY - rect.top - rect.height / 2;
-  const DEG = 25;
-  const tiltX = (offsetY / rect.height) * DEG;
-  const tiltY = (offsetX / rect.width) * -DEG;
-  circle.style.setProperty('--tiltX', `${tiltX}deg`);
-  circle.style.setProperty('--tiltY', `${tiltY}deg`);
-  setTimeout(() => {
-    circle.style.setProperty('--tiltX', '0deg');
-    circle.style.setProperty('--tiltY', '0deg');
-  }, 300);
-});
+// анимация наклона при тапе — теперь внутри tapAt()
 
     // восстановления бд
     const spinRaw = localStorage.getItem(SPIN_KEY);

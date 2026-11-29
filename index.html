@@ -138,7 +138,7 @@
 помимо монет есть алмазы. пока что они особо ничего не делают, но рано или поздно станут основной валютой. тапать нельзя, только зарабатывать пассивно. во вкладке «улучшения\алмазы» можно прокачивать доход или обменивать монеты на алмазы.<br>
 легко можно заработать в реферальной системе, приглашать друзей которые еще не играли в лоуки кликер и зарабатывать с них по 100.000 монет и +1000 к пассивному доходу.<br><br>
 во вкладке «развлечения» есть несколько мини-игр:<br>
-одна из них - «маленький лоуки» - за 10 секунд ловишь летающих лоуки (+100 монет за каждого, можно прокачать до +1000), но помимо лоуки летают и бомбы по которым если нажмешь то игра закончится.<br>
+одна из них - «маленький <span data-skin="name">лоуки</span>» - за 10 секунд ловишь летающих <span data-skin="manyGen">лоуки</span> (по умолчанию +100 монет за каждого, награду можно прокачивать за монеты во вкладке «улучшения»), но помимо <span data-skin="manyGen">лоуки</span> летают и бомбы по которым если нажмешь то игра закончится.<br>
 есть колесо фортуны, тоже в развлечениях, где выпадают монеты, алмазы, прокачка за клик и энергия. крутить можно раз в 24 часа.</p>
       </div>
       <div class="ach" style="margin-top:10px;">
@@ -156,27 +156,18 @@
       </div>
 
       <div id="upgradesWrap">
+        <!-- улучшение «+20 за клик» убрано из игры (v3.1). Скрытая заглушка нужна, чтобы script.js не ломался; у тех, кто уже купил, бонус +20 сохраняется -->
+        <div style="display:none" aria-hidden="true"><button id="buyPlus20" type="button"></button><div id="upgradeHint"></div></div>
+
         <div class="upgrade-card">
           <div class="upgrade-info">
-            <strong>+20 за каждый клик</strong>
-            <div class="price">стоимость: 100 000 монет</div>
-            <div style="color:var(--muted)">за каждый клик ты получаешь на 20 монет больше</div>
+            <strong id="multiminiTitle">прокачка маленького <span data-skin="name">лоуки</span></strong>
+            <div class="price" id="multiminiPrice">стоимость: 100 000 монет</div>
+            <div style="color:var(--muted)" id="multiminiDesc">прибавляет +1 000 монет к награде за каждого пойманного маленького <span data-skin="name">лоуки</span></div>
           </div>
           <div class="skin-actions">
-            <button id="buyPlus20" class="buy-btn">купить</button>
-            <div id="upgradeHint" style="color:var(--muted)"></div>
-          </div>
-        </div>
-
-        <div class="upgrade-card" style="margin-top:12px">
-          <div class="upgrade-info">
-            <strong>маленький лоуки апгрейд</strong>
-            <div class="price">стоимость: 100 000 монет</div>
-            <div style="color:var(--muted)">после покупки каждый пойманный маленький лоуки даёт <strong>+1000</strong> монет вместо +100</div>
-          </div>
-          <div class="skin-actions">
-            <button id="buyMiniBoost" class="buy-btn">купить</button>
-            <div id="upgradeHintMini" style="color:var(--muted);"></div>
+            <button id="buyMultimini" class="buy-btn">купить</button>
+            <div id="upgradeHintMultimini" style="color:var(--muted);"></div>
           </div>
         </div>
 
@@ -324,8 +315,8 @@
     <section id="little" class="panel" style="display:none">
       <div class="little-info ach">
         <div>
-          <strong>маленький лоуки</strong>
-          <p style="color:var(--muted)">летают лоуки и бомбы. за 10 секунд поймай как можно больше лоуки. если нажмешь на бомбу то игра закончится. за одну поимку +100 монет. играть можно раз в час</p>
+          <strong>маленький <span data-skin="name">лоуки</span></strong>
+          <p style="color:var(--muted)">летают <span data-skin="many">лоуки</span> и бомбы. за 10 секунд поймай как можно больше <span data-skin="manyGen">лоуки</span>. если нажмешь на бомбу то игра закончится. за одну поимку по умолчанию +100 монет, награду можно прокачивать во вкладке «улучшения». играть можно раз в час</p>
         </div>
         <div style="display:flex;gap:10px;align-items:center">
           <button id="startGame" class="btn btn-start">играть</button>
@@ -346,11 +337,11 @@
 
       <div class="little-info ach">
         <div>
-          <strong>лотерея за алмазы</strong>
-          <p style="color:var(--muted)">можно купить разные лотерейные билеты за алмазы. чем больше стоит билет, тем больше ты можешь выиграть. шанс выиграть что либо 10%</p>
+          <strong>лудка</strong>
+          <p style="color:var(--muted)">слоты, ракета, сапёр, рулетка и дайс. депай монеты или алмазы и забирай до ×10 000</p>
         </div>
         <div style="display:flex;gap:10px;align-items:center">
-          <button id="startLottery" class="btn btn-start">играть</button>
+          <button id="openCasinoBtn" class="btn btn-start">залудить</button>
         </div>
       </div>
 
@@ -471,58 +462,6 @@
   </div>
 </div>
 
-  <div id="lotteryModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:100; align-items:center; justify-content:center;">
-    <div style="background:var(--panel); padding:20px; border-radius:12px; max-width:400px; width:90%; text-align:center; box-shadow:0 10px 40px rgba(2,6,23,0.6);">
-      <strong>лотерея за алмазы</strong>
-      <p style="color:var(--muted); margin:8px 0;">выберите билет и сыграйте. шанс проиграть — 90%, но можно выиграть до максимума!</p>
-      <div id="lotteryTickets" style="display:flex;flex-direction:column;gap:10px;">
-        <div class="upgrade-card">
-          <div class="upgrade-info">
-            <strong>билет 1</strong>
-            <div class="price">стоимость: 1 алмаз</div>
-            <div style="color:var(--muted)">макс выигрыш: 10 алмазов</div>
-          </div>
-          <div class="skin-actions">
-            <button id="buyLottery1" class="buy-btn">купить и сыграть</button>
-          </div>
-        </div>
-        <div class="upgrade-card">
-          <div class="upgrade-info">
-            <strong>билет 2</strong>
-            <div class="price">стоимость: 100 алмазов</div>
-            <div style="color:var(--muted)">макс выигрыш: 1 000 алмазов</div>
-          </div>
-          <div class="skin-actions">
-            <button id="buyLottery2" class="buy-btn">купить и сыграть</button>
-          </div>
-        </div>
-        <div class="upgrade-card">
-          <div class="upgrade-info">
-            <strong>билет 3</strong>
-            <div class="price">стоимость: 1 000 алмазов</div>
-            <div style="color:var(--muted)">макс выигрыш: 10 000 алмазов</div>
-          </div>
-          <div class="skin-actions">
-            <button id="buyLottery3" class="buy-btn">купить и сыграть</button>
-          </div>
-        </div>
-        <div class="upgrade-card">
-          <div class="upgrade-info">
-            <strong>билет 4</strong>
-            <div class="price">стоимость: 10 000 алмазов</div>
-            <div style="color:var(--muted)">макс выигрыш: 1 000 000 алмазов</div>
-          </div>
-          <div class="skin-actions">
-            <button id="buyLottery4" class="buy-btn">купить и сыграть</button>
-          </div>
-        </div>
-      </div>
-      <div style="display:flex; justify-content:center; gap:10px; margin-top:12px;">
-        <button id="cancelLottery" class="btn btn-disabled">закрыть</button>
-      </div>
-    </div>
-  </div>
-
   <div id="wheelModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:100; align-items:center; justify-content:center;">
     <div style="background:var(--panel); padding:20px; border-radius:12px; width:340px; text-align:center; box-shadow:0 10px 40px rgba(2,6,23,0.6);">
       <strong>колесо фортуны</strong>
@@ -537,7 +476,7 @@
 
   <div id="miniGameModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:100; align-items:center; justify-content:center;">
     <div style="background:var(--panel); padding:20px; border-radius:12px; width:740px; text-align:center; box-shadow:0 10px 40px rgba(2,6,23,0.6);">
-      <strong>маленький лоуки</strong>
+      <strong>маленький <span data-skin="name">лоуки</span></strong>
       <div id="gameWrap">
         <div class="game-area" id="gameArea"></div>
         <div class="hud">
@@ -692,6 +631,24 @@
     <div class="news-item">
         <div class="news-header">
             <span class="news-subject">🔥 Обновление в лоуки кликере</span>
+            <span class="news-status status-update">v3.1</span>
+        </div>
+        <div class="news-msg">
+            Основные нововедения:<br><br>
+            🔹 Вместо скучной "лотереи" во вкладке развлечения, мы сделали "лудку" - полноценное казино с разными играми. Она не только за алмазы, но и за монеты<br><br>
+            🔹 Теперь если у игрока выбран скин eikwon или sorie, то почти все в игре где написано лоуки заменится на название скина, например уровни в шкале прогресса, или название "маленький лоуки"<br><br>
+            🔹 Вместо одноразового апгрейда для маленького лоуки за 100к монет, прибыль с 1 пойманного маленького лоуки можно теперь улучшать, также как энергию или за клик, т.е сначала за 100к монет +1к, потом за 200к +5к итд<br><br>
+            🔹 Одноразовое улучшение +20 за каждый клик убрали, т.к в нем нет смысла т.к за клик можно прокачивать<br><br><br>
+
+            Прочие изменения:<br><br>
+            🔸 С телефона теперь можно тапать 3 или 4 пальцами быстро, как в хамстер комбате<br><br>
+        </div>
+        <div class="news-date">29.11.2026 15:20</div>
+    </div>
+
+    <div class="news-item">
+        <div class="news-header">
+            <span class="news-subject">🔥 Обновление в лоуки кликере</span>
             <span class="news-status status-update">v3.0</span>
         </div>
         <div class="news-msg">
@@ -772,6 +729,7 @@
 </div>
 
 <script src="script.js"></script>
+<script src="casino.js"></script>
 <script src="cloud.js"></script>
 </body>
 </html>
