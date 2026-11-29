@@ -88,7 +88,8 @@ function applyAdminAction(st, act, value) {
     case 'maxBoost':
       if (!st.upgrades || typeof st.upgrades !== 'object') st.upgrades = {};
       st.upgrades.plus20 = true;
-      st.upgrades.miniBoost = true;
+      st.upgrades.miniBoost = false;
+      st.multimini = { totalBonus: 16941000, currentTier: 11, purchasesInTier: 0 }; // все уровни прокачки маленького лоуки
       if (!st.multiclick || typeof st.multiclick !== 'object') st.multiclick = { totalBonus: 0, currentTier: 0, purchasesInTier: 0 };
       st.multiclick.totalBonus = Math.max(0, Number(st.multiclick.totalBonus) || 0) + 999999;
       if (!st.passive || typeof st.passive !== 'object') st.passive = { level: 0, lastTs: Date.now() };
@@ -117,6 +118,7 @@ function applyAdminAction(st, act, value) {
         lastEnergyRegen: Date.now(),
         lastTapTs: 0,
         multiclick: { totalBonus: 0, currentTier: 0, purchasesInTier: 0 },
+        multimini: { totalBonus: 0, currentTier: 0, purchasesInTier: 0 },
         holdToTap: false
       });
       if (keepNick) st.nickname = keepNick;
@@ -788,6 +790,7 @@ export default async (req) => {
         passive: { level: 0, lastTs: now },
         energyCurrent: 100, lastEnergyRegen: now, lastTapTs: 0,
         multiclick: { totalBonus: 0, currentTier: 0, purchasesInTier: 0 },
+        multimini: { totalBonus: 0, currentTier: 0, purchasesInTier: 0 },
         holdToTap: false
       };
       if (keepNick) rec.state.nickname = keepNick;
