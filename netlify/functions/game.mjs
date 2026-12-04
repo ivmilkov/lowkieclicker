@@ -165,10 +165,11 @@ function bankModeOf(id, rec) {
   return m === 'button' || m === 'full' ? m : 'off';
 }
 
-// «подкрутка» лудки, ставит только админ: 'normal' — как есть, 'win' — всегда везёт, 'lose' — никогда не везёт
+// «подкрутка» лудки, ставит только админ: 'normal' — как есть, 'win' — всегда везёт, 'good' — везёт намного чаще,
+// 'bad' — не везёт намного чаще, 'lose' — никогда не везёт
 function luckModeOf(rec) {
   const m = rec && rec.luck && rec.luck.mode;
-  return m === 'win' || m === 'lose' ? m : 'normal';
+  return m === 'win' || m === 'good' || m === 'bad' || m === 'lose' ? m : 'normal';
 }
 
 // Аватарка из Telegram: принимаем только ссылки вида https://t.me/i/userpic/...
@@ -767,7 +768,7 @@ export default async (req) => {
     // подкрутка лудки: normal — как есть, win — всегда везёт, lose — никогда не везёт
     if (body.action === 'admin_update' && body.act === 'luck') {
       const mode = body.value;
-      if (mode !== 'normal' && mode !== 'win' && mode !== 'lose') return json({ error: 'bad_value' }, 400);
+      if (!['normal', 'win', 'good', 'bad', 'lose'].includes(mode)) return json({ error: 'bad_value' }, 400);
       if (mode === 'normal') delete rec.luck;
       else rec.luck = { mode, at: Date.now(), by: String(user.id) };
       await store.setJSON(tkey, rec);
