@@ -97,9 +97,16 @@
   }
   // «подкрутка» от админа: 'win' — всегда везёт, 'lose' — никогда не везёт, иначе честная игра.
   // режим приходит с сервера (cloud.js кладёт его в window.LowkieLuck), игрок сам его поменять не может
-  function luck() {
+  // 'good' и 'bad' — мягкая подкрутка: перед каждым раундом кидаем кубик, и только часть раундов подкручивается,
+  // остальные идут честно. GOOD_P / BAD_P — доля подкрученных раундов (итоговый шанс выигрыша указан ниже)
+  const GOOD_P = 0.6;   // «везёт чаще»: выигрывает примерно 4 раунда из 5
+  const BAD_P = 0.8;    // «не везёт чаще»: выигрывает примерно 1 раунд из 10
+  function luck() {     // вызывается ровно один раз на раунд
     const m = window.LowkieLuck;
-    return m === 'win' || m === 'lose' ? m : 'normal';
+    if (m === 'win' || m === 'lose') return m;
+    if (m === 'good') return rnd() < GOOD_P ? 'win' : 'normal';
+    if (m === 'bad') return rnd() < BAD_P ? 'lose' : 'normal';
+    return 'normal';
   }
   function hp(kind) {
     try {
@@ -899,7 +906,8 @@
       const idx = Array.from({ length: N }, (_, i) => i);
       for (let i = N - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
       bombs = new Set(idx.slice(0, count));
-      lazy = luck() === 'normal' ? null : luck();
+      const lk = luck();
+      lazy = lk === 'normal' ? null : lk;
       if (lazy) bombs = new Set();
       grid.classList.remove('idle');
       grid.querySelectorAll('.lc-cell').forEach(c => { c.className = 'lc-cell'; c.innerHTML = ''; c.disabled = false; });

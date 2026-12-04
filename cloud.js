@@ -501,7 +501,7 @@
 
   // «подкрутка» лудки: режим выдаёт сервер (его ставит админ), casino.js читает window.LowkieLuck
   function handleLuck(mode) {
-    window.LowkieLuck = (mode === 'win' || mode === 'lose') ? mode : 'normal';
+    window.LowkieLuck = (mode === 'win' || mode === 'good' || mode === 'bad' || mode === 'lose') ? mode : 'normal';
   }
 
   function handleBank(mode) {

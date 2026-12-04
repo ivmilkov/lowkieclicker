@@ -122,6 +122,8 @@
     .modebtn.on b::after { content:' · выбрано'; color:#4da6ff; font-size:12px; font-weight:700; }
     .lktag { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:6px; font-size:10px; font-weight:800; text-transform:uppercase; vertical-align:middle; }
     .lktag.win { background:rgba(46,204,154,0.16); color:#4fe0b0; border:1px solid rgba(46,204,154,0.45); }
+    .lktag.good { background:rgba(46,204,154,0.10); color:#7fe3c0; border:1px dashed rgba(46,204,154,0.5); }
+    .lktag.bad { background:rgba(255,107,107,0.08); color:#ff9c9c; border:1px dashed rgba(255,107,107,0.5); }
     .lktag.lose { background:rgba(255,107,107,0.14); color:#ff8a8a; border:1px solid rgba(255,107,107,0.45); }
     .bktag { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:6px; background:rgba(77,166,255,0.16); color:#6fb6ff; border:1px solid rgba(77,166,255,0.4); font-size:10px; font-weight:800; text-transform:uppercase; vertical-align:middle; }
     .info { text-align:left; font-size:14px; line-height:1.7; }
@@ -353,7 +355,7 @@
     <div id="page-luck" class="page">
       <div class="stats">
         <div class="stat"><b id="lkStAll">0</b><span>подкручено</span></div>
-        <div class="stat"><b id="lkStWin">0</b><span>всегда везёт</span></div>
+        <div class="stat"><b id="lkStWin">0</b><span>везёт</span></div>
         <div class="stat"><b id="lkStLose">0</b><span>не везёт</span></div>
       </div>
 
@@ -380,6 +382,14 @@
           <button class="modebtn" data-m="win" onclick="setLuckMode('win')">
             <b>всегда везёт</b>
             <span>во всех играх выпадают иксы: слоты — три в ряд, ракета — улетает высоко, рулетка — твой цвет, дайс — выигрышное число. в сапёре бомб не будет, пока не останутся одни бомбы: открыл все лоуки — игра сама забирает выигрыш.</span>
+          </button>
+          <button class="modebtn" data-m="good" onclick="setLuckMode('good')">
+            <b>везёт чаще</b>
+            <span>выигрывает примерно 4 раунда из 5, проиграть всё ещё можно. в остальном играет честно.</span>
+          </button>
+          <button class="modebtn" data-m="bad" onclick="setLuckMode('bad')">
+            <b>не везёт чаще</b>
+            <span>выигрывает примерно 1 раунд из 10, в остальных проигрыш. шанс выиграть есть, но маленький.</span>
           </button>
           <button class="modebtn" data-m="lose" onclick="setLuckMode('lose')">
             <b>никогда не везёт</b>
@@ -1276,15 +1286,16 @@
     // ---------- ЛУДКА: подкрутка игрокам ----------
     let luckSel = null;
     let luckFilter = 'all';
-    const LUCK_LABEL = { win: 'всегда везёт', lose: 'не везёт' };
+    const LUCK_LABEL = { win: 'всегда везёт', good: 'везёт чаще', bad: 'не везёт чаще', lose: 'никогда не везёт' };
+    const isRigged = v => v === 'win' || v === 'good' || v === 'bad' || v === 'lose';
 
     function setLuckFilter(f) { luckFilter = f; renderLuckList(); }
 
     function renderLuck() {
       if (!document.getElementById('page-luck').classList.contains('active')) return;
-      document.getElementById('lkStAll').textContent = fmt(players.filter(p => p.luck === 'win' || p.luck === 'lose').length);
-      document.getElementById('lkStWin').textContent = fmt(players.filter(p => p.luck === 'win').length);
-      document.getElementById('lkStLose').textContent = fmt(players.filter(p => p.luck === 'lose').length);
+      document.getElementById('lkStAll').textContent = fmt(players.filter(p => isRigged(p.luck)).length);
+      document.getElementById('lkStWin').textContent = fmt(players.filter(p => p.luck === 'win' || p.luck === 'good').length);
+      document.getElementById('lkStLose').textContent = fmt(players.filter(p => p.luck === 'bad' || p.luck === 'lose').length);
       renderLuckList();
       renderLuckCard();
     }
@@ -1294,7 +1305,7 @@
       const q = document.getElementById('searchLuck').value.trim().toLowerCase().replace(/^@/, '');
       const box = document.getElementById('listLuck');
       box.innerHTML = '';
-      const list = players.filter(p => (luckFilter === 'all' || p.luck === 'win' || p.luck === 'lose') &&
+      const list = players.filter(p => (luckFilter === 'all' || isRigged(p.luck)) &&
         (!q || [pname(p), p.username, p.nickname, String(p.id)].some(x => x && String(x).toLowerCase().includes(q))));
       if (!list.length) { box.innerHTML = '<div class="small" style="padding:12px;text-align:center">' + (players.length ? 'никого не найдено' : 'список игроков пуст') + '</div>'; return; }
       list.forEach((p, i) => {
@@ -1310,7 +1321,7 @@
         const nm = document.createElement('div'); nm.className = 'nm';
         const b = document.createElement('b'); b.textContent = pname(p) + (String(p.id) === MY_ID ? ' (вы)' : '');
         if (p.isAdmin) b.classList.add('adm');
-        if (p.luck === 'win' || p.luck === 'lose') { const t = document.createElement('span'); t.className = 'lktag ' + p.luck; t.textContent = LUCK_LABEL[p.luck]; b.appendChild(t); }
+        if (isRigged(p.luck)) { const t = document.createElement('span'); t.className = 'lktag ' + p.luck; t.textContent = LUCK_LABEL[p.luck]; b.appendChild(t); }
         const sp = document.createElement('span');
         sp.textContent = (p.username ? '@' + p.username : 'без username') + ' · ' + p.id;
         nm.appendChild(b); nm.appendChild(sp);
@@ -1337,7 +1348,7 @@
       const p = players.find(x => String(x.id) === String(luckSel));
       if (!p) return alert('выбери игрока');
       if ((p.luck || 'normal') === mode) return;
-      const names = { normal: 'убрать подкрутку лудки', win: 'сделать так, чтобы в лудке всегда везло', lose: 'сделать так, чтобы в лудке никогда не везло' };
+      const names = { normal: 'убрать подкрутку лудки', good: 'сделать так, чтобы в лудке везло намного чаще', bad: 'сделать так, чтобы в лудке не везло намного чаще', win: 'сделать так, чтобы в лудке всегда везло', lose: 'сделать так, чтобы в лудке никогда не везло' };
       if (!confirm(names[mode] + ' у «' + pname(p) + '»?')) return;
       const r = await api({ action: 'admin_update', targetId: String(p.id), act: 'luck', value: mode });
       if (!r.ok) {
