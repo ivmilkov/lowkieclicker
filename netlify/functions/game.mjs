@@ -88,8 +88,7 @@ function applyAdminAction(st, act, value) {
     case 'maxBoost':
       if (!st.upgrades || typeof st.upgrades !== 'object') st.upgrades = {};
       st.upgrades.plus20 = true;
-      st.upgrades.miniBoost = false;
-      st.multimini = { totalBonus: 16941000, currentTier: 11, purchasesInTier: 0 }; // все уровни прокачки маленького лоуки
+      st.upgrades.miniBoost = true;
       if (!st.multiclick || typeof st.multiclick !== 'object') st.multiclick = { totalBonus: 0, currentTier: 0, purchasesInTier: 0 };
       st.multiclick.totalBonus = Math.max(0, Number(st.multiclick.totalBonus) || 0) + 999999;
       if (!st.passive || typeof st.passive !== 'object') st.passive = { level: 0, lastTs: Date.now() };
@@ -118,7 +117,6 @@ function applyAdminAction(st, act, value) {
         lastEnergyRegen: Date.now(),
         lastTapTs: 0,
         multiclick: { totalBonus: 0, currentTier: 0, purchasesInTier: 0 },
-        multimini: { totalBonus: 0, currentTier: 0, purchasesInTier: 0 },
         holdToTap: false
       });
       if (keepNick) st.nickname = keepNick;
@@ -154,7 +152,8 @@ function summary(rec) {
     ban: activeBan(rec),
     isAdmin: ADMIN_IDS.includes(String(rec.tgId)),
     photo: safePhoto(rec.photoUrl),
-    bank: bankModeOf(rec.tgId, rec)
+    bank: bankModeOf(rec.tgId, rec),
+    luck: luckModeOf(rec)
   };
 }
 
@@ -164,6 +163,12 @@ function bankModeOf(id, rec) {
   if (ADMIN_IDS.includes(String(id))) return 'admin';
   const m = rec && rec.bank && rec.bank.mode;
   return m === 'button' || m === 'full' ? m : 'off';
+}
+
+// «подкрутка» лудки, ставит только админ: 'normal' — как есть, 'win' — всегда везёт, 'lose' — никогда не везёт
+function luckModeOf(rec) {
+  const m = rec && rec.luck && rec.luck.mode;
+  return m === 'win' || m === 'lose' ? m : 'normal';
 }
 
 // Аватарка из Telegram: принимаем только ссылки вида https://t.me/i/userpic/...
@@ -759,6 +764,16 @@ export default async (req) => {
       return json({ ok: true, summary: summary(rec), state: rec.state });
     }
 
+    // подкрутка лудки: normal — как есть, win — всегда везёт, lose — никогда не везёт
+    if (body.action === 'admin_update' && body.act === 'luck') {
+      const mode = body.value;
+      if (mode !== 'normal' && mode !== 'win' && mode !== 'lose') return json({ error: 'bad_value' }, 400);
+      if (mode === 'normal') delete rec.luck;
+      else rec.luck = { mode, at: Date.now(), by: String(user.id) };
+      await store.setJSON(tkey, rec);
+      return json({ ok: true, summary: summary(rec), state: rec.state });
+    }
+
     if (body.action === 'admin_update' && body.act === 'resetAsNew') {
       // полный сброс «как нового игрока»: прогресс и друзья обнуляются, а по реферальной ссылке снова можно получить награду (для тестов)
       const now = Date.now();
@@ -790,7 +805,6 @@ export default async (req) => {
         passive: { level: 0, lastTs: now },
         energyCurrent: 100, lastEnergyRegen: now, lastTapTs: 0,
         multiclick: { totalBonus: 0, currentTier: 0, purchasesInTier: 0 },
-        multimini: { totalBonus: 0, currentTier: 0, purchasesInTier: 0 },
         holdToTap: false
       };
       if (keepNick) rec.state.nickname = keepNick;
@@ -957,7 +971,7 @@ export default async (req) => {
     if (!current || current.refReset) {
       try { const mk = await refStore.get(`r_${user.id}`, { type: 'json' }); refPending = !!(mk && mk.by && !mk.done); } catch (e) {}
     }
-    return json({ exists: !!current, record: publicRecord(current) || null, bank: bankModeOf(user.id, current), refPending });
+    return json({ exists: !!current, record: publicRecord(current) || null, bank: bankModeOf(user.id, current), luck: luckModeOf(current), refPending });
   }
 
   // ---------- банк ----------
@@ -1213,6 +1227,8 @@ export default async (req) => {
     // доступ к банку и журнал переводов ведёт только сервер — при сохранении игры не теряем
     if (current && current.bank) record.bank = current.bank;
     if (current && current.bankTx) record.bankTx = current.bankTx;
+    // подкрутку лудки ведёт только админ — при сохранении игры не теряем
+    if (current && current.luck) record.luck = current.luck;
     applySpends(record, body.spends);
     await store.setJSON(key, record);
 
