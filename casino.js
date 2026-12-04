@@ -95,6 +95,12 @@
   function rnd() {
     try { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; } catch (e) { return Math.random(); }
   }
+  // «подкрутка» от админа: 'win' — всегда везёт, 'lose' — никогда не везёт, иначе честная игра.
+  // режим приходит с сервера (cloud.js кладёт его в window.LowkieLuck), игрок сам его поменять не может
+  function luck() {
+    const m = window.LowkieLuck;
+    return m === 'win' || m === 'lose' ? m : 'normal';
+  }
   function hp(kind) {
     try {
       const h = window.Telegram && Telegram.WebApp && Telegram.WebApp.HapticFeedback;
@@ -619,6 +625,26 @@
       btn.addEventListener('click', spin);
     }
 
+    // итог средней линии с учётом подкрутки
+    function rigged() {
+      const mode = luck();
+      if (mode === 'win') {
+        // всегда три в ряд: чаще мелкие иксы, реже крупные
+        const W = { E: 8, C: 6, D: 4, B: 2, L: 1 };
+        let r = rnd() * 21;
+        for (const k of Object.keys(W)) { r -= W[k]; if (r < 0) return [k, k, k]; }
+        return ['E', 'E', 'E'];
+      }
+      if (mode === 'lose') {
+        for (let i = 0; i < 300; i++) {
+          const res = [pick(), pick(), pick()];
+          if (!res.includes('L') && multOf(res) === 0) return res;
+        }
+        return ['X', 'E', 'C'];
+      }
+      return [pick(), pick(), pick()];
+    }
+
     function spin() {
       if (busy) return;
       const r = startRound('slots', panel.get());
@@ -627,7 +653,7 @@
       setMsg(msg, 'лудим…', 'info');
       const line = el.querySelector('.lc-line');
       line.classList.remove('win');
-      const res = [pick(), pick(), pick()];
+      const res = rigged();
       const strips = el.querySelectorAll('.lc-strip');
       const H = 72;
       const durs = [1.1, 1.55, 2.0];
@@ -671,6 +697,9 @@
     let round = null, point = 1, t0 = 0, raf = 0, flying = false, cashedAt = 0;
 
     function genPoint() {
+      const mode = luck();
+      if (mode === 'win') return Math.floor(Math.exp(Math.log(40) + rnd() * (Math.log(CRASH_MAX) - Math.log(40))) * 100) / 100; // от ×40 до ×1000
+      if (mode === 'lose') return 1;                                                                                            // бахает сразу
       const u = rnd();
       let p = Math.floor((CRASH_RTP / (1 - u)) * 100) / 100;
       if (p < 1.01) p = 1;
@@ -822,7 +851,7 @@
   const mines = (() => {
     const N = 25, OPTS = [1, 3, 5, 10, 20];
     let panel, btn, grid, info, msg, pills, stage;
-    let round = null, bombs = null, opened = 0, count = 3;
+    let round = null, bombs = null, opened = 0, count = 3, lazy = null; // lazy: подкрутка, бомбы расставляются по ходу игры
 
     function mult(k, m) {
       if (k <= 0) return 1;
@@ -870,6 +899,8 @@
       const idx = Array.from({ length: N }, (_, i) => i);
       for (let i = N - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
       bombs = new Set(idx.slice(0, count));
+      lazy = luck() === 'normal' ? null : luck();
+      if (lazy) bombs = new Set();
       grid.classList.remove('idle');
       grid.querySelectorAll('.lc-cell').forEach(c => { c.className = 'lc-cell'; c.innerHTML = ''; c.disabled = false; });
       panel.lock(true);
@@ -878,7 +909,19 @@
       renderInfo();
     }
 
+    // при подкрутке бомбы заранее не стоят: в конце раунда ставим их на ещё не открытые клетки
+    function placeLazyBombs(hit) {
+      if (!lazy) return;
+      const free = [];
+      grid.querySelectorAll('.lc-cell').forEach(c => { const i = Number(c.dataset.i); if (!c.classList.contains('safe') && i !== hit) free.push(i); });
+      for (let i = free.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [free[i], free[j]] = [free[j], free[i]]; }
+      const need = Math.max(0, count - (hit >= 0 ? 1 : 0));
+      bombs = new Set(free.slice(0, need));
+      if (hit >= 0) bombs.add(hit);
+    }
+
     function revealAll(hit) {
+      placeLazyBombs(hit);
       grid.querySelectorAll('.lc-cell').forEach(c => {
         const i = Number(c.dataset.i);
         c.disabled = true;
@@ -893,7 +936,9 @@
       const c = grid.querySelector(`[data-i="${i}"]`);
       if (!c || c.disabled) return;
       c.disabled = true;
-      if (bombs.has(i)) {
+      // подкрутка: «везёт» — бомба только если остались одни бомбы; «не везёт» — бомба уже на первой клетке
+      const hitBomb = lazy === 'win' ? (N - opened <= count) : lazy === 'lose' ? true : bombs.has(i);
+      if (hitBomb) {
         c.className = 'lc-cell bomb'; c.textContent = '💥';
         const r = round; round = null;
         endRound(r, 0);
@@ -988,7 +1033,14 @@
       const bet = choice;
       panel.lock(true); btn.disabled = true; pickEl.classList.add('locked');
       setMsg(msg, `деп на ${NAMES[bet]}…`, 'info');
-      const idx = Math.floor(rnd() * L);
+      let idx = Math.floor(rnd() * L);
+      const mode = luck();
+      if (mode !== 'normal') {
+        // подкрутка: «везёт» — выпадает твой цвет, «не везёт» — любой другой
+        const ok = [];
+        PATTERN.forEach((c, i) => { if ((mode === 'win') === (c === bet)) ok.push(i); });
+        idx = ok[Math.floor(rnd() * ok.length)];
+      }
       const color = PATTERN[idx];
       place(L + lastIdx, 0, false);
       void strip.offsetWidth;
@@ -1064,8 +1116,19 @@
       if (!r) return;
       panel.lock(true); btn.disabled = true; modeEl.classList.add('lc-locked'); range.disabled = true;
       num.className = 'lc-dnum';
-      const value = Math.floor(rnd() * 10000) / 100; // 0.00 … 99.99
       const t = target();
+      let value = Math.floor(rnd() * 10000) / 100; // 0.00 … 99.99
+      const lk = luck();
+      if (lk !== 'normal') {
+        // подкрутка: число выпадает в выигрышной («везёт») или проигрышной («не везёт») части шкалы
+        const wantWin = lk === 'win';
+        const low = wantWin === (mode === 'under');                 // нужна нижняя часть шкалы (до t) или верхняя (после t)
+        const tc = Math.round(t * 100), top = 9999;                 // всё считаем в сотых долях
+        let v;
+        if (low) v = Math.floor(rnd() * tc);                        // 0 … t-0.01
+        else v = tc + 1 + Math.floor(rnd() * Math.max(1, top - tc)); // t+0.01 … 99.99
+        value = Math.min(top, v) / 100;
+      }
       const win = mode === 'under' ? value < t : value > t;
       const t0 = performance.now();
       const spinNum = now => {
