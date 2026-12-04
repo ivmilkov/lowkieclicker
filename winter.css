@@ -29,6 +29,8 @@ body{
 #progressFill{box-shadow:0 0 8px rgba(143,216,255,.5)}
 header button.active{box-shadow:0 8px 24px rgba(143,216,255,.18)}
 .btn-start{background:linear-gradient(90deg,#8fd8ff,#5aa8ff);color:#06142a}
+/* кнопка на кулдауне (колесо, маленький лоуки и т.д.) остаётся серой, а не синей */
+.btn-start.btn-disabled,.btn-disabled{background:#2a3140;color:var(--muted);cursor:not-allowed}
 
 /* ===== слой с декором: снег, гирлянда, снеговик ===== */
 #winterLayer{position:fixed;inset:0;pointer-events:none;z-index:9000;overflow:hidden}
