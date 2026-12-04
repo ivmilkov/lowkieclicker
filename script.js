@@ -401,6 +401,7 @@
             state.multienergy = { totalBonus: 0, currentTier: 0, purchasesInTier: 0 };
           }
           if(parsed.casino && typeof parsed.casino === 'object') state.casino = parsed.casino; // лудка (casino.js)
+          if(parsed.advent && typeof parsed.advent === 'object') state.advent = parsed.advent; // адвент-календарь (winter.js)
           if(parsed.multimini && typeof parsed.multimini === 'object'){
             state.multimini = parsed.multimini;
             state.multimini.totalBonus = Number(state.multimini.totalBonus) || 0;

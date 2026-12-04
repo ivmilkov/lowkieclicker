@@ -1,0 +1,326 @@
+/* ===== НОВОГОДНЕЕ ОБНОВЛЕНИЕ: зимний дизайн, кнопки ивента и адвент-календарь ===== */
+
+/* ледяная палитра */
+:root{
+  --bg:#06142a;
+  --panel:#0d1f3a;
+  --card:#0a1a33;
+  --accent:#8fd8ff;
+  --accent2:#ff6b8a;
+  --glass:rgba(200,230,255,0.04);
+  --muted:#9db6d3;
+}
+body{
+  background:
+    radial-gradient(ellipse at 18% -8%, rgba(70,200,255,.22) 0%, transparent 52%),
+    radial-gradient(ellipse at 88% 4%, rgba(120,110,255,.20) 0%, transparent 50%),
+    linear-gradient(180deg,#051225 0%,#08203d 58%,#0b2a4a 100%);
+  background-attachment:fixed;
+}
+.top{border-bottom:1px solid rgba(143,216,255,.20);padding-top:34px}
+.hm-header{padding-top:34px}
+.lc .lc-top{padding-top:32px}
+.top .total{text-shadow:0 0 18px rgba(143,216,255,.38)}
+.panel{border:1px solid rgba(143,216,255,.09)}
+.tap-card{background:linear-gradient(180deg,#0d2140,#081730);border:1px solid rgba(143,216,255,.16)}
+.tap-img{border-color:rgba(143,216,255,.30);box-shadow:0 0 40px rgba(110,200,255,.20)}
+.game-area,.guess-game-area{background:linear-gradient(180deg,#0a1d38,#0f2a4c)}
+.history-modal,.hm-list-container,.hm-search-wrap,.history-group-title,.market-terminal{background:#07162b}
+#progressFill{box-shadow:0 0 8px rgba(143,216,255,.5)}
+header button.active{box-shadow:0 8px 24px rgba(143,216,255,.18)}
+.btn-start{background:linear-gradient(90deg,#8fd8ff,#5aa8ff);color:#06142a}
+
+/* ===== слой с декором: снег, гирлянда, снеговик ===== */
+#winterLayer{position:fixed;inset:0;pointer-events:none;z-index:9000;overflow:hidden}
+#snowCanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+
+/* гирлянда сверху */
+#wtGarland{position:absolute;left:0;top:0;width:100%;height:30px;pointer-events:none;overflow:visible}
+#wtGarland .wire{fill:none;stroke:#0b2a1d;stroke-width:2.2;stroke-linecap:round}
+#wtGarland .wire2{fill:none;stroke:#1f7a4d;stroke-width:1;stroke-linecap:round;opacity:.8}
+#wtGarland .cap{fill:#16301f}
+#wtGarland .bulb{animation:bulbBlink 2.4s ease-in-out infinite}
+#wtGarland .glow{animation:bulbBlink 2.4s ease-in-out infinite;opacity:.35}
+#wtGarland .s1{animation-delay:0s}
+#wtGarland .s2{animation-delay:.8s}
+#wtGarland .s3{animation-delay:1.6s}
+@keyframes bulbBlink{
+  0%,100%{opacity:1}
+  50%{opacity:.35}
+}
+
+/* сугробы по нижним углам */
+.wt-drift{position:absolute;bottom:0;height:34px;width:130px}
+.wt-drift-l{left:0}
+.wt-drift-r{right:0;transform:scaleX(-1)}
+
+/* снеговик выглядывает из-за сугроба */
+.wt-snowman{position:absolute;left:6%;bottom:0;width:64px;animation:snowmanPeek 11s ease-in-out infinite}
+@keyframes snowmanPeek{
+  0%,16%{transform:translateY(105%)}
+  26%,72%{transform:translateY(0)}
+  82%,100%{transform:translateY(105%)}
+}
+.wt-snowman .arm{animation:snowmanWave 1.6s ease-in-out infinite;transform-origin:62px 52px}
+@keyframes snowmanWave{
+  0%,100%{transform:rotate(0)}
+  50%{transform:rotate(-16deg)}
+}
+
+/* большие синие снежинки по углам, раз в минуту */
+.wt-flake{
+  position:absolute;width:84px;height:84px;opacity:0;
+  filter:drop-shadow(0 0 10px rgba(110,200,255,.85));
+  animation:flakeLife 7s ease-in-out forwards;
+}
+@keyframes flakeLife{
+  0%{opacity:0;transform:scale(.55) rotate(0deg)}
+  22%,72%{opacity:1}
+  100%{opacity:0;transform:scale(1.05) rotate(75deg)}
+}
+
+/* ===== кнопки «новогодний ивент» и «адвент-календарь» ===== */
+.wt-widget{
+  position:relative;overflow:hidden;
+  width:100%;margin:0 0 8px;padding:12px 14px;
+  display:flex;align-items:center;gap:12px;
+  border-radius:14px;cursor:pointer;
+  color:#fff;text-align:left;font-family:inherit;
+  border:1px solid rgba(143,216,255,.45);
+  background:linear-gradient(120deg,rgba(60,170,255,.22),rgba(130,100,255,.30));
+  animation:wtGlow 3.4s ease-in-out infinite;
+  -webkit-tap-highlight-color:transparent;
+}
+.wt-widget.advent{
+  border-color:rgba(255,120,140,.5);
+  background:linear-gradient(120deg,rgba(255,90,110,.24),rgba(40,170,120,.26));
+  animation-name:wtGlowRed;
+}
+.wt-widget:active{transform:scale(.98)}
+@keyframes wtGlow{
+  0%,100%{box-shadow:0 0 0 rgba(143,216,255,0)}
+  50%{box-shadow:0 0 18px rgba(143,216,255,.40)}
+}
+@keyframes wtGlowRed{
+  0%,100%{box-shadow:0 0 0 rgba(255,110,130,0)}
+  50%{box-shadow:0 0 18px rgba(255,110,130,.40)}
+}
+.wt-shine{
+  position:absolute;top:0;bottom:0;left:-40%;width:30%;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.2),transparent);
+  transform:skewX(-20deg);
+  animation:wtShine 5s ease-in-out 1s infinite;
+}
+@keyframes wtShine{
+  0%{left:-40%}
+  40%,100%{left:130%}
+}
+.wt-icon{
+  width:42px;height:42px;border-radius:12px;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;font-size:24px;
+  background:linear-gradient(135deg,#5ac8ff,#3466d6);
+  box-shadow:0 4px 12px rgba(70,160,255,.4);
+}
+.wt-widget.advent .wt-icon{background:linear-gradient(135deg,#ff6b8a,#c0334f);box-shadow:0 4px 12px rgba(255,90,120,.4)}
+.wt-content{flex:1;min-width:0}
+.wt-title{font-weight:800;font-size:14px}
+.wt-desc{font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wt-arrow{color:var(--muted);flex-shrink:0}
+.wt-badge{
+  position:absolute;top:6px;left:46px;
+  width:18px;height:18px;border-radius:50%;
+  background:var(--red);color:#fff;font-size:11px;font-weight:900;
+  display:none;align-items:center;justify-content:center;
+  animation:wtBadge 1.6s ease-in-out infinite;
+}
+.wt-badge.on{display:flex}
+@keyframes wtBadge{
+  0%,100%{transform:scale(1)}
+  50%{transform:scale(1.2)}
+}
+
+/* ===== общий вид окон ивента и календаря ===== */
+.wt-modal{
+  background:
+    radial-gradient(ellipse at 50% 108%, rgba(80,170,255,.22), transparent 60%),
+    radial-gradient(ellipse at 50% -5%, rgba(120,110,255,.26), transparent 55%),
+    #061429;
+  overflow:hidden;
+}
+.wt-modal .hm-header{
+  position:relative;z-index:3;
+  background:rgba(13,31,58,.9);
+  backdrop-filter:blur(6px);
+  border-bottom:1px solid rgba(143,216,255,.26);
+}
+.wt-modal .hm-list-container{background:transparent;position:relative;z-index:2}
+.wt-body{max-width:640px;width:100%;margin:0 auto}
+
+/* ----- окно «новогодний ивент» ----- */
+.ny-hero{
+  margin-top:14px;padding:18px 14px 18px;text-align:center;
+  border-radius:20px;border:1px solid rgba(143,216,255,.26);
+  background:linear-gradient(180deg,rgba(143,216,255,.08),rgba(30,40,100,.45));
+  box-shadow:0 0 40px rgba(90,170,255,.12) inset, 0 10px 40px rgba(0,0,0,.45);
+}
+.ny-name{font-size:13px;font-weight:900;text-transform:uppercase;letter-spacing:2px;color:var(--accent);text-shadow:0 0 12px rgba(143,216,255,.5)}
+.ny-tree{height:190px;margin:8px 0 2px;display:flex;justify-content:center}
+.ny-tree svg{height:100%;width:auto;animation:nyFloat 4.5s ease-in-out infinite;filter:drop-shadow(0 0 22px rgba(90,170,255,.3))}
+@keyframes nyFloat{
+  0%,100%{transform:translateY(0)}
+  50%{transform:translateY(-5px)}
+}
+.ny-tree .tl{animation:bulbBlink 2.2s ease-in-out infinite}
+.ny-tree .tl:nth-child(3n){animation-delay:.7s}
+.ny-tree .tl:nth-child(3n+1){animation-delay:1.4s}
+.ny-sub{font-size:13px;color:var(--muted);margin-top:4px}
+.ny-count{display:flex;justify-content:center;gap:8px;margin-top:14px}
+.ny-cell{
+  min-width:64px;padding:10px 6px;border-radius:14px;
+  background:rgba(8,22,45,.7);border:1px solid rgba(143,216,255,.28);
+  box-shadow:0 0 18px rgba(90,170,255,.12);
+}
+.ny-cell b{display:block;font-size:26px;font-weight:900;font-family:'Roboto Mono',monospace;color:#fff;font-variant-numeric:tabular-nums}
+.ny-cell span{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted)}
+.ny-error{
+  display:none;margin-top:14px;padding:14px;border-radius:14px;text-align:left;
+  background:linear-gradient(120deg,rgba(255,90,110,.16),rgba(60,20,50,.4));
+  border:1px solid rgba(255,110,130,.5);
+}
+.ny-error.show{display:block}
+.ny-error b{display:block;color:#ff9aac;font-size:15px;margin-bottom:4px}
+.ny-error span{color:var(--muted);font-size:13px;line-height:1.4}
+.ny-foot{margin-top:16px;font-size:12px;color:var(--muted);text-align:center;line-height:1.4}
+
+/* ----- адвент-календарь ----- */
+.adv-scene{margin-top:12px;border-radius:20px 20px 0 0;overflow:hidden;line-height:0;border:1px solid rgba(143,216,255,.26);border-bottom:none}
+.adv-scene svg{width:100%;height:auto;display:block}
+.adv-scene .st{animation:bulbBlink 2.6s ease-in-out infinite}
+.adv-scene .st:nth-child(2n){animation-delay:.9s}
+.adv-scene .st:nth-child(3n){animation-delay:1.7s}
+.adv-board{
+  margin-top:14px;padding:14px 12px 16px;border-radius:20px;
+  background:linear-gradient(180deg,#7b1f2e 0%,#5a1424 100%);
+  border:1px solid rgba(255,200,120,.35);
+  box-shadow:0 10px 40px rgba(0,0,0,.5), inset 0 0 40px rgba(0,0,0,.25);
+}
+.adv-info{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.adv-chip{
+  padding:6px 10px;border-radius:999px;font-size:12px;font-weight:800;
+  background:rgba(0,0,0,.28);border:1px solid rgba(255,214,130,.4);color:#ffe3a3;
+}
+.adv-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.adv-door{
+  position:relative;aspect-ratio:3/4;border:none;padding:0;background:none;cursor:pointer;
+  perspective:500px;color:#fff;font-family:inherit;-webkit-tap-highlight-color:transparent;
+}
+.adv-in{
+  position:absolute;inset:0;border-radius:10px;overflow:hidden;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  background:radial-gradient(circle at 50% 42%,#fff3c4 0%,#ffd36e 55%,#e39a2a 100%);
+  box-shadow:inset 0 0 14px rgba(120,60,0,.55);
+  color:#5a2b00;
+}
+.adv-in img{width:44%;max-height:42%;object-fit:contain;filter:drop-shadow(0 2px 4px rgba(120,60,0,.5))}
+.adv-in b{font-size:13px;font-weight:900;line-height:1.1}
+.adv-in small{font-size:9px;font-weight:800;opacity:.75;letter-spacing:.3px}
+.adv-front{
+  position:absolute;inset:0;border-radius:10px;transform-origin:left center;
+  transition:transform .75s cubic-bezier(.3,.9,.3,1);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:linear-gradient(160deg,var(--d1,#d64550),var(--d2,#8f1d2c));
+  border:2px solid rgba(255,225,160,.75);
+  box-shadow:0 3px 8px rgba(0,0,0,.45), inset 0 0 12px rgba(255,255,255,.15);
+  backface-visibility:hidden;
+}
+.adv-front::before{
+  content:'';position:absolute;inset:5px;border-radius:6px;border:1px solid rgba(255,235,190,.5);
+}
+.adv-num{font-family:Georgia,'Times New Roman',serif;font-size:26px;font-weight:900;color:#ffe9a8;text-shadow:0 2px 0 rgba(90,30,0,.6), 0 0 10px rgba(255,220,120,.45);line-height:1}
+.adv-mon{font-size:8px;font-weight:800;letter-spacing:.6px;color:rgba(255,235,190,.85);text-transform:uppercase;margin-top:2px}
+.adv-knob{position:absolute;right:8px;top:50%;width:7px;height:7px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff7d0,#d9a03a);box-shadow:0 1px 2px rgba(0,0,0,.6)}
+.adv-star{position:absolute;top:5px;left:6px;font-size:9px;opacity:.85}
+.adv-door.c0{--d1:#d64550;--d2:#8f1d2c}
+.adv-door.c1{--d1:#2f9e6a;--d2:#17603f}
+.adv-door.c2{--d1:#3d7fd6;--d2:#1d4a94}
+.adv-door.c3{--d1:#d9a43a;--d2:#8f5f12}
+.adv-door.open .adv-front{transform:rotateY(-112deg)}
+.adv-door.open{cursor:pointer}
+/* сегодняшняя ячейка: светится и просится открыться */
+.adv-door.today .adv-front{animation:advToday 1.8s ease-in-out infinite;border-color:#fff3b0}
+@keyframes advToday{
+  0%,100%{box-shadow:0 3px 8px rgba(0,0,0,.45),0 0 0 rgba(255,235,150,0)}
+  50%{box-shadow:0 3px 8px rgba(0,0,0,.45),0 0 18px 3px rgba(255,235,150,.85)}
+}
+.adv-door.today .adv-tag{
+  position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);z-index:2;
+  padding:2px 7px;border-radius:999px;background:#fff3b0;color:#6b2a00;font-size:9px;font-weight:900;text-transform:uppercase;white-space:nowrap;
+}
+/* будущие и пропущенные ячейки */
+.adv-door.future .adv-front{filter:saturate(.55) brightness(.72)}
+.adv-door.missed .adv-front{filter:grayscale(.8) brightness(.5)}
+.adv-door .adv-lock{position:absolute;right:5px;bottom:4px;font-size:11px;opacity:.9}
+.adv-door.missed .adv-front::after{
+  content:'';position:absolute;inset:0;border-radius:8px;
+  background:repeating-linear-gradient(135deg,transparent 0 6px,rgba(255,255,255,.07) 6px 8px);
+}
+.adv-door.opening .adv-front{transform:rotateY(-112deg)}
+.adv-foot{margin-top:14px;padding:12px;border-radius:14px;text-align:center;background:rgba(0,0,0,.25);border:1px solid rgba(255,214,130,.3)}
+.adv-foot .t{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:rgba(255,230,170,.8)}
+.adv-foot .v{margin-top:4px;font-size:22px;font-weight:900;color:#fff;font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.adv-foot .h{margin-top:4px;font-size:12px;color:rgba(255,230,190,.75);line-height:1.4}
+.adv-total{display:flex;justify-content:center;gap:22px;margin-top:10px;flex-wrap:wrap}
+.adv-total div{display:flex;align-items:center;gap:6px;font-weight:900;font-size:16px;color:#fff}
+.adv-total img{width:20px;height:20px;object-fit:contain}
+.adv-rules{margin-top:12px;font-size:12px;color:var(--muted);text-align:center;line-height:1.45}
+.adv-toast{
+  position:absolute;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translate(-50%,20px);
+  max-width:86%;padding:10px 16px;border-radius:12px;font-size:13px;font-weight:700;text-align:center;
+  background:rgba(8,22,45,.95);border:1px solid rgba(143,216,255,.45);color:#fff;
+  opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:20;
+}
+.adv-toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* что выпало: большая карточка с рисунком */
+.adv-reveal{
+  position:absolute;inset:0;z-index:30;display:none;align-items:center;justify-content:center;
+  background:rgba(3,10,24,.82);backdrop-filter:blur(4px);padding:20px;
+}
+.adv-reveal.show{display:flex;animation:advFade .3s ease both}
+@keyframes advFade{from{opacity:0}to{opacity:1}}
+.adv-card{
+  position:relative;width:100%;max-width:330px;padding:26px 18px 20px;text-align:center;border-radius:22px;overflow:hidden;
+  background:linear-gradient(180deg,#8a2234,#561225);border:2px solid #f0c15a;
+  box-shadow:0 0 50px rgba(255,200,100,.35), 0 20px 60px rgba(0,0,0,.6);
+  animation:advPop .55s cubic-bezier(.2,.9,.3,1.3) both;
+}
+@keyframes advPop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+.adv-card .day{font-size:12px;font-weight:900;text-transform:uppercase;letter-spacing:2px;color:#ffe3a3}
+.adv-card h3{margin:6px 0 0;font-size:20px;font-weight:900;color:#fff}
+.adv-gift{position:relative;height:150px;margin:10px 0 4px;display:flex;align-items:center;justify-content:center}
+.adv-rays{
+  position:absolute;width:220px;height:220px;left:50%;top:50%;margin:-110px 0 0 -110px;
+  background:repeating-conic-gradient(from 0deg,rgba(255,230,150,.30) 0 10deg,transparent 10deg 20deg);
+  border-radius:50%;animation:advSpin 9s linear infinite;
+  -webkit-mask-image:radial-gradient(circle,#000 25%,transparent 70%);mask-image:radial-gradient(circle,#000 25%,transparent 70%);
+}
+@keyframes advSpin{to{transform:rotate(360deg)}}
+.adv-gift img{position:relative;width:92px;height:92px;object-fit:contain;filter:drop-shadow(0 6px 16px rgba(255,200,90,.7));animation:advBounce 1.3s ease-in-out infinite}
+@keyframes advBounce{
+  0%,100%{transform:translateY(0) scale(1)}
+  50%{transform:translateY(-8px) scale(1.06)}
+}
+.adv-amt{font-size:34px;font-weight:900;color:#ffe9a8;text-shadow:0 0 18px rgba(255,210,110,.6)}
+.adv-amt small{display:block;font-size:12px;font-weight:700;color:rgba(255,230,190,.8);margin-top:2px;text-shadow:none}
+.adv-ok{margin-top:16px;width:100%;padding:13px;border:none;border-radius:12px;font-size:15px;font-weight:900;cursor:pointer;font-family:inherit;background:linear-gradient(90deg,#ffe08a,#f0a93c);color:#5a2400}
+.adv-spark{position:absolute;pointer-events:none;border-radius:50%;background:#fff6c0;box-shadow:0 0 8px 2px rgba(255,230,140,.9);animation:advSpark 1.6s ease-out forwards}
+@keyframes advSpark{
+  0%{opacity:1;transform:translate(0,0) scale(1)}
+  100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.2)}
+}
+
+@media (max-width:380px){
+  .adv-num{font-size:22px}
+  .adv-grid{gap:7px}
+  .ny-cell{min-width:56px}
+}
