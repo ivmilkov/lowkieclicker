@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import { getStore } from '@netlify/blobs';
 
-const MAX_BODY = 600_000;           // символов в JSON сохранения
-const HISTORY_KEEP = 500;            // сколько последних записей истории лежит в основном сохранении (вся история — в отдельном хранилище)
+const MAX_BODY = 1_000_000;          // символов в JSON сохранения
+const HISTORY_KEEP = 1000;            // запас в основном сохранении (клиент сам держит ~200, остальное уходит в архив)
 const MAX_AUTH_AGE = 3 * 24 * 3600; // initData старше 3 суток не принимаем
 // Telegram id админов. Можно переопределить переменной ADMIN_IDS на Netlify (через запятую)
 const ADMIN_IDS = (process.env.ADMIN_IDS || '8165411879').split(',').map(s => s.trim()).filter(Boolean);
