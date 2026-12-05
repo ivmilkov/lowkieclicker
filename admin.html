@@ -80,6 +80,16 @@
     .hlist { text-align:left; max-height:none; }
     .hi { display:flex; align-items:center; gap:10px; padding:10px 8px; border-bottom:1px solid rgba(255,255,255,0.05); }
     .hi:last-child { border-bottom:none; }
+    button.moreBtn { display:flex; align-items:center; justify-content:center; gap:10px; width:calc(100% - 12px); margin:14px 6px 4px; padding:14px 16px;
+      border-radius:14px; background:linear-gradient(180deg,rgba(255,255,255,0.05),rgba(255,255,255,0.02)); border:1px solid rgba(255,209,102,0.45);
+      color:#ffd166; font-weight:800; letter-spacing:.3px; box-shadow:inset 0 1px 0 rgba(255,255,255,0.06); transition:transform .15s, box-shadow .25s, border-color .25s; }
+    button.moreBtn:hover { border-color:#ffd166; box-shadow:0 6px 20px rgba(255,209,102,0.2), inset 0 1px 0 rgba(255,255,255,0.08); }
+    button.moreBtn:active { transform:scale(.97); }
+    button.moreBtn:disabled { opacity:.85; cursor:default; }
+    .moreBtn .arr { font-size:20px; line-height:.6; display:inline-block; animation:moreBob 1.8s ease-in-out infinite; }
+    .moreBtn .spin { width:16px; height:16px; border-radius:50%; border:2px solid rgba(255,209,102,0.3); border-top-color:#ffd166; animation:moreSpin .8s linear infinite; }
+    @keyframes moreBob { 0%,100% { transform:translateY(-2px); } 50% { transform:translateY(3px); } }
+    @keyframes moreSpin { to { transform:rotate(360deg); } }
     .hi .ic { width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:18px; background:rgba(255,255,255,0.06); flex-shrink:0; }
     .hi .tx { flex:1; min-width:0; }
     .hi .tx b { display:block; font-size:14px; word-break:break-word; }
@@ -247,10 +257,10 @@
           <button class="chip" data-f="diamonds" onclick="setFilter('diamonds')">💎 алмазы</button>
           <button class="chip" data-f="withdraw" onclick="setFilter('withdraw')">📤 выводы</button>
         </div>
-        <input type="text" class="search" id="searchTr" placeholder="поиск по игроку или покупке" oninput="renderHistory()">
+        <input type="text" class="search" id="searchTr" placeholder="поиск по игроку или покупке" oninput="renderHistory(); trSearchAll()">
         <div><button class="ghost" onclick="loadTreasury()">🔄 обновить</button></div>
         <div id="trList" class="hlist"></div>
-        <div class="small" id="trMore"></div>
+        <div id="trMore"></div>
       </div>
     </div>
 
@@ -857,6 +867,7 @@
     // ---------- казна ----------
     let treasury = null;
     let histFilter = 'all';
+    let trBusy = false;
 
     function fmtAmt(n) { // целые без хвоста, дробные с двумя знаками
       const v = Number(n) || 0;
@@ -921,7 +932,46 @@
         row.appendChild(ic); row.appendChild(tx); row.appendChild(am);
         box.appendChild(row);
       });
-      if (treasury.history.length >= 300) more.textContent = 'показаны последние 300 операций';
+      if (treasury.more) {
+        const btn = document.createElement('button');
+        btn.className = 'moreBtn';
+        btn.innerHTML = '<span class="arr">⌄</span><span>показать ещё</span>';
+        btn.onclick = async () => {
+          btn.disabled = true;
+          btn.innerHTML = '<span class="spin"></span><span>загружаю…</span>';
+          await loadMoreTreasury();
+        };
+        more.appendChild(btn);
+      }
+    }
+
+    // подгрузить следующую страницу истории казны (старые операции лежат в архиве на сервере)
+    async function loadMoreTreasury() {
+      if (!treasury || !treasury.more || trBusy) return false;
+      trBusy = true;
+      try {
+        const r = await api({ action: 'admin_treasury_more', before: treasury.cursor });
+        if (!r.ok || !r.data) return false;
+        const have = new Set(treasury.history.map(h => h.kind + h.id));
+        r.data.history.forEach(h => { if (!have.has(h.kind + h.id)) treasury.history.push(h); });
+        treasury.more = !!r.data.more;
+        treasury.cursor = r.data.cursor;
+        return true;
+      } finally {
+        trBusy = false;
+        renderHistory();
+      }
+    }
+    // при поиске по казне ищем по всей истории: догружаем все страницы
+    let trSearchToken = 0;
+    async function trSearchAll() {
+      const my = ++trSearchToken;
+      const q = document.getElementById('searchTr').value.trim();
+      let guard = 0;
+      while (q && treasury && treasury.more && my === trSearchToken && guard++ < 100) {
+        const ok = await loadMoreTreasury();
+        if (!ok) break;
+      }
     }
 
     async function withdraw(currency, amount) {
