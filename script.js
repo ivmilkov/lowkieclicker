@@ -400,11 +400,13 @@
 
       if(totalFound > historyShown || (!query && archiveHasMore())){
         const more = document.createElement('button');
-        more.className = 'btn-start';
-        more.style.cssText = 'width:100%;margin:12px 0';
-        more.textContent = totalFound > historyShown ? 'Показать ещё (' + (totalFound - historyShown) + ')' : 'Показать ещё';
+        more.className = 'history-more';
+        const restLeft = totalFound - historyShown;
+        const setLabel = txt => { more.innerHTML = '<span class="hmore-arrow">⌄</span><span class="hmore-text">' + txt + '</span>' + (restLeft > 0 ? '<span class="hmore-count">' + restLeft + '</span>' : ''); };
+        setLabel('Показать ещё');
         more.onclick = async () => {
-          more.disabled = true; more.textContent = 'загрузка…';
+          more.disabled = true; more.classList.add('loading');
+          more.innerHTML = '<span class="hmore-spin"></span><span class="hmore-text">Загружаю…</span>';
           historyShown += 300;
           if(historyShown >= historyAll().length) await loadMoreArchive();
           renderHistoryList('more');
