@@ -15,9 +15,14 @@
   const ADV_START = new Date(ADV_YEAR, 11, ADV_FIRST, 0, 0, 0).getTime();
   const ADV_END = new Date(ADV_YEAR + 1, 0, 1, 0, 0, 0).getTime(); // с 1 января открывать уже нечего
   const NY_START = new Date(ADV_YEAR, 11, 20, 0, 0, 0).getTime();  // старт ивента: 20 декабря
-  const EVENT_END = new Date(ADV_YEAR + 1, 0, 3, 23, 59, 59).getTime(); // конец ивента: 3 января, после него всё пропадает
+  const EVENT_END = new Date(ADV_YEAR + 1, 0, 3, 23, 59, 59).getTime(); // конец ивента: 3 января, после него пропадают кнопки
+  const DECOR_END = new Date(ADV_YEAR + 1, 0, 5, 0, 0, 0).getTime();    // новогодний дизайн (снег, гирлянда, цвета) остаётся до 5 января
 
-  if (Date.now() > EVENT_END) return; // праздник закончился: ни дизайна, ни кнопок
+  // убрать зимнюю цветовую палитру и отступы (файл winter.css)
+  function dropWinterCss() {
+    document.querySelectorAll('link[href*="winter.css"]').forEach(l => l.remove());
+  }
+  if (Date.now() > DECOR_END) { dropWinterCss(); return; } // праздник закончился: ни дизайна, ни кнопок
 
   const $ = id => document.getElementById(id);
   const pad = n => String(n).padStart(2, '0');
@@ -406,9 +411,14 @@
 
   function refreshButtons() {
     const now = Date.now();
-    if (now > EVENT_END) { // ивент закончился: убираем кнопки и весь новогодний декор
+    if (now > DECOR_END) { // 5 января: убираем и дизайн
       nyBtn.remove(); advBtn.remove(); nyModal.remove(); advModal.remove(); layer.remove();
+      dropWinterCss();
       return false;
+    }
+    if (now > EVENT_END) { // ивент закончился: кнопки пропадают, а снег, гирлянда и цвета остаются ещё до 5 января
+      nyBtn.remove(); advBtn.remove(); nyModal.remove(); advModal.remove();
+      return true;
     }
     // ивент
     if (now < NY_START) {
