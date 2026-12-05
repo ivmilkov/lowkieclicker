@@ -12,7 +12,6 @@
   const DIRTY_KEY = 'lowkie_cloud_dirty';
   const DEVICE_KEY = 'lowkie_cloud_device';
   const EXTRA_KEYS = ['lowkie_little_last', 'lowkie_wheel_last'];
-  const MAX_HISTORY = 200;
 
   const tgUser = (tg.initDataUnsafe && tg.initDataUnsafe.user) || {};
   const uid = tgUser.id;
@@ -189,10 +188,46 @@
     return { status: res.status, ok: res.ok, data };
   }
 
+  // ---------- архив истории операций ----------
+  // В основном сохранении лежат только последние HIST_KEEP записей, всё остальное уходит в отдельное хранилище на сервере
+  // (без ограничений по количеству). До подтверждения сервера записи ждут в очереди на устройстве.
+  const HIST_KEEP = 200;
+  const HOUT_KEY = 'lowkie_hist_out';
+  let histOut = [];
+  try { const a = JSON.parse(localStorage.getItem(HOUT_KEY)); if (Array.isArray(a)) histOut = a; } catch (e) {}
+  let histFlushing = false;
+  function saveHistOut() { try { localStorage.setItem(HOUT_KEY, JSON.stringify(histOut)); } catch (e) {} }
+  function trimHistory() {
+    if (!ready || !Array.isArray(state.history) || state.history.length <= HIST_KEEP) return;
+    const over = state.history.splice(HIST_KEEP);
+    const have = new Set(histOut.map(x => x.id));
+    over.forEach(x => { if (x && x.id && !have.has(x.id)) histOut.push(x); });
+    saveHistOut();
+    origSave();
+  }
+  async function flushHistory() {
+    if (!ready || histFlushing || adopting || !histOut.length) return;
+    histFlushing = true;
+    try {
+      let guard = 0;
+      while (histOut.length && guard++ < 100) {
+        const part = histOut.slice(0, 300);
+        const r = await api({ action: 'hist_add', items: part });
+        if (!r.ok) break;
+        const sent = new Set(part.map(x => x.id));
+        histOut = histOut.filter(x => !sent.has(x.id));
+        saveHistOut();
+      }
+    } catch (e) {} finally { histFlushing = false; }
+  }
+  window.LowkieHistArchive = {
+    pending: () => histOut.slice().sort((a, b) => (b.date || 0) - (a.date || 0)),
+    page: idx => api({ action: 'hist_page', idx })
+  };
+
   function buildPayload() {
     const s = JSON.parse(JSON.stringify(state));
     delete s.support; // обращения в поддержку (с файлами) остаются только на устройстве
-    if (Array.isArray(s.history) && s.history.length > MAX_HISTORY) s.history = s.history.slice(0, MAX_HISTORY);
     if (!s.nickOverride) s.nickname = nick;
     const extra = {};
     EXTRA_KEYS.forEach(k => { const v = Number(localStorage.getItem(k)); if (v > 0) extra[k] = v; });
@@ -238,6 +273,7 @@
     inflight = true;
     dirty = false; // если за время отправки игрок ещё потапает, save() вернёт true
     try {
+      trimHistory();
       const p = buildPayload();
       const spends = outbox.slice(0, 50);
       const r = await api({ action: 'save', baseRev: meta.rev, state: p.state, extra: p.extra, spends }, keepalive);
@@ -269,6 +305,7 @@
         if (outbox.length) dirty = true; // остались неотправленные траты — отправим следующим заходом
       }
       if (!dirty) { try { localStorage.removeItem(DIRTY_KEY); } catch (e) {} }
+      flushHistory();
     } catch (e) {
       setDirty(true); // попробуем в следующий раз
     } finally {
@@ -316,6 +353,7 @@
     }
 
     ready = true;
+    trimHistory(); flushHistory();
     if (!state.nickOverride && state.nickname !== nick) {
       state.nickname = nick;
       save(); // ник поменялся — сохраняем и отправим
@@ -437,6 +475,7 @@
 
   // периодическая отправка, отправка при сворачивании/закрытии
   setInterval(() => push(), 5000);
+  setInterval(() => { try { flushHistory(); } catch (e) {} }, 30000);
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState === 'hidden') { push(true); return; }
     // вернулись в игру: проверим, не ушёл ли прогресс вперёд на другом устройстве
@@ -542,7 +581,6 @@
     if (d.entry) {
       if (!Array.isArray(state.history)) state.history = [];
       state.history.unshift(d.entry);
-      if (state.history.length > 500) state.history.length = 500;
     }
     if (d.rev) writeMeta({ uid, rev: d.rev });
     origSave(); // только на устройстве: сервер уже знает об этой операции

@@ -1,4 +1,3 @@
-// база данных локальная
     const STORAGE_KEY = 'lowkie_clicker_v2';
     const GAME_KEY = 'lowkie_little_last';
     const MINI_GAME_KEY = 'lowkie_mini_game';
@@ -212,10 +211,10 @@
       };
       state.history.unshift(entry);
       // Optional: limit history size to prevent LS overflow
-      if(state.history.length > 500) state.history.pop();
+      
       save();
       updateHistoryWidget();
-      renderHistoryList();
+      if(historyModal && historyModal.classList.contains('open')) renderHistoryList('more');
     }
 
     function updateHistoryWidget() {
@@ -240,6 +239,7 @@
         openHistoryBtn.addEventListener('click', () => {
           renderHistoryList();
           historyModal.classList.add('open');
+          if(archiveHasMore() && archiveNext === null) loadMoreArchive().then(ok => { if(ok && historyModal.classList.contains('open')) renderHistoryList('more'); });
         });
     }
 
@@ -249,7 +249,15 @@
         });
     }
 
-    if(historySearch) historySearch.addEventListener('input', renderHistoryList);
+    let searchToken = 0;
+    if(historySearch) historySearch.addEventListener('input', async () => {
+      renderHistoryList();
+      if(historySearch.value && archiveHasMore()){
+        const my = ++searchToken;
+        await loadAllArchive();      // поиск идёт по всей истории, в том числе по архиву
+        if(my === searchToken) renderHistoryList('more');
+      }
+    });
 
     function getHistoryIcon(type) {
       if(type === 'income') return '<span style="font-size:18px">↓</span>'; // Green arrow down (in)
@@ -286,19 +294,64 @@
       return `${day} ${months[d.getMonth()]} ${d.getFullYear()}`;
     }
 
-    function renderHistoryList() {
+    // --- архив истории (всё, что старше последних записей, лежит на сервере) ---
+    let archiveItems = [];      // уже подгруженные из архива (новые сверху)
+    let archiveNext = null;     // номер следующей страницы архива; null — ещё не грузили, -1 — всё загружено
+    let archiveBusy = false;
+    function archiveApi(){ return window.LowkieHistArchive || null; }
+    function archiveHasMore(){ return !!archiveApi() && archiveNext !== -1; }
+    function historyAll(){
+      const api = archiveApi();
+      const seen = new Set();
+      const out = [];
+      const add = list => (list || []).forEach(it => { if(it && !seen.has(it.id)){ seen.add(it.id); out.push(it); } });
+      add(state.history);
+      if(api && api.pending) add(api.pending());
+      add(archiveItems);
+      out.sort((a,b) => (b.date||0) - (a.date||0));
+      return out;
+    }
+    async function loadMoreArchive(){
+      const api = archiveApi();
+      if(!api || archiveNext === -1 || archiveBusy) return false;
+      archiveBusy = true;
+      try {
+        const r = await api.page(archiveNext === null ? undefined : archiveNext);
+        if(!r || !r.ok || !r.data) return false;
+        const items = (r.data.items || []).slice().reverse();
+        archiveItems = archiveItems.concat(items);
+        const idx = Number(r.data.idx);
+        archiveNext = (idx - 1 >= 0) ? idx - 1 : -1;
+        return true;
+      } catch(e){ return false; }
+      finally { archiveBusy = false; }
+    }
+    async function loadAllArchive(){
+      let guard = 0;
+      while(archiveHasMore() && guard++ < 200){
+        const ok = await loadMoreArchive();
+        if(!ok) break;
+      }
+    }
+
+    let historyShown = 150; // сколько записей показано (остальные подгружаются кнопкой)
+    function renderHistoryList(reset) {
       if(!historyList) return;
+      if(reset !== false && reset !== 'more') historyShown = 150;
       historyList.innerHTML = '';
       
       const query = historySearch.value.toLowerCase();
       
-      let data = (state.history || []).filter(item => {
+      let data = historyAll().filter(item => {
          if(!query) return true;
          return item.title.toLowerCase().includes(query) || 
                 String(item.amount).toLowerCase().includes(query) ||
                 (item.type === 'income' && 'доход'.includes(query)) ||
                 (item.type === 'spend' && 'расход'.includes(query));
       });
+
+      const totalFound = data.length;
+      data = data.slice(0, historyShown);
 
       // группировка по дням
       const groups = {};
@@ -344,6 +397,20 @@
            historyList.appendChild(row);
         });
       });
+
+      if(totalFound > historyShown || (!query && archiveHasMore())){
+        const more = document.createElement('button');
+        more.className = 'btn-start';
+        more.style.cssText = 'width:100%;margin:12px 0';
+        more.textContent = totalFound > historyShown ? 'Показать ещё (' + (totalFound - historyShown) + ')' : 'Показать ещё';
+        more.onclick = async () => {
+          more.disabled = true; more.textContent = 'загрузка…';
+          historyShown += 300;
+          if(historyShown >= historyAll().length) await loadMoreArchive();
+          renderHistoryList('more');
+        };
+        historyList.appendChild(more);
+      }
     }
 
     // база данных локальная
@@ -453,7 +520,7 @@
       renderSupportTickets(); // Render tickets on load
       initSupportFilePreview(); // Init Support UI logic
     }
-    function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+    function save(){ try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e) { console.warn('save failed', e); } }
 
     // базовый пер-клик по порогам (без апгрейдов)
     function getBasePerClick(){
