@@ -463,11 +463,8 @@
           <button onclick="op('setSkin', 'default')">стандартный</button>
           <button onclick="op('setSkin', 'eikwon')">eikwon</button>
           <button onclick="op('setSkin', 'sorie')">sorie</button>
-          <div style="margin-top:10px;">
-            <button onclick="op('giveFpi')">🎁 выдать fpi</button>
-            <button onclick="op('takeFpi')">забрать fpi</button>
-          </div>
-          <div class="muted" style="margin-top:6px;">если eikwon/sorie не куплен, игрок будет его использовать, но в магазине он останется некупленным. fpi секретный: его нельзя купить, он появляется у игрока только после «выдать» (и сразу надевается)</div>
+          <button onclick="op('setSkin', 'fpi')">fpi</button>
+          <div class="muted" style="margin-top:6px;">если eikwon/sorie не куплен, игрок будет его использовать, но в магазине он останется некупленным. fpi секретный: в магазине его нет, игрок его не купит; если игрок сам сменит скин, вернуть fpi сможешь только ты здесь</div>
         </div>
 
         <div class="row">
@@ -773,7 +770,7 @@
         const owned = sk.owned || {};
         const eq = ['eikwon', 'sorie', 'fpi'].includes(sk.equipped) ? sk.equipped : null;
         const el = document.getElementById('skinInfo');
-        if (el) el.textContent = 'сейчас: ' + (eq || 'стандартный') + ' · куплено: ' + (['eikwon', 'sorie', 'fpi'].filter(x => owned[x]).join(', ') || 'ничего');
+        if (el) el.textContent = 'сейчас: ' + (eq || 'стандартный') + ' · куплено: ' + (['eikwon', 'sorie'].filter(x => owned[x]).join(', ') || 'ничего');
       }
     }
 
