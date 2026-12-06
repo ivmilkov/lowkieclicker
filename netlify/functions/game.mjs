@@ -103,6 +103,16 @@ function applyAdminAction(st, act, value) {
     }
     case 'resetNickname': st.nickname = 'telegram_nik'; st.nickOverride = false; return null;
     case 'holdToTap': st.holdToTap = !!value; return null;
+    case 'setSkin': {
+      // выбрать игроку скин: eikwon / sorie / default (стандартный). «Куплен ли скин» (owned) не трогаем:
+      // если скин не куплен, игрок его использует, но купить при желании всё равно сможет
+      const id = String(value);
+      if (!['eikwon', 'sorie', 'default'].includes(id)) return 'bad_value';
+      if (!st.skins || typeof st.skins !== 'object') st.skins = { owned: {}, equipped: null };
+      if (!st.skins.owned || typeof st.skins.owned !== 'object') st.skins.owned = {};
+      st.skins.equipped = id === 'default' ? null : id;
+      return null;
+    }
     case 'resetState': {
       const keepNick = st.nickname, keepOverride = st.nickOverride, keepRefs = st.refs;
       for (const k of Object.keys(st)) delete st[k];
@@ -184,7 +194,7 @@ const round2 = n => Math.round(Number(n) * 100) / 100;
 
 // принять траты, присланные игрой вместе с сохранением (повторная отправка безопасна: дубли по id отбрасываются)
 function applySpends(rec, spends) {
-  if (!Array.isArray(spends) || !spends.length) return;
+  if (!Array.isArray(spends) || !spends.length) return [];
   rec.spent = { coins: Number(rec.spent && rec.spent.coins) || 0, diamonds: Number(rec.spent && rec.spent.diamonds) || 0 };
   rec.spendLog = Array.isArray(rec.spendLog) ? rec.spendLog : [];
   const seen = new Set(rec.spendLog.map(e => e.id));
@@ -202,7 +212,8 @@ function applySpends(rec, spends) {
     rec.spendLog.unshift({ id, ts, currency, amount, title });
     seen.add(id);
   }
-  if (rec.spendLog.length > MAX_SPEND_LOG) rec.spendLog.length = MAX_SPEND_LOG;
+  // самые старые траты не выбрасываем, а возвращаем: их забирает архив казны
+  return rec.spendLog.length > MAX_SPEND_LOG ? rec.spendLog.splice(MAX_SPEND_LOG) : [];
 }
 
 // запись игрока без служебного журнала трат (его игре отдавать не нужно)
@@ -228,8 +239,10 @@ async function treasurySnapshot(store, tre) {
   const recs = await loadAllRecords(store);
   const spent = { coins: 0, diamonds: 0 };
   const history = [];
+  const people = {};
   let payers = 0;
   recs.forEach(r => {
+    people[String(r.tgId)] = { name: r.name || r.firstName || r.username || 'Игрок', username: r.username || null };
     if (r.spent && (r.spent.coins > 0 || r.spent.diamonds > 0)) payers++;
     spent.coins += Number(r.spent && r.spent.coins) || 0;
     spent.diamonds += Number(r.spent && r.spent.diamonds) || 0;
@@ -242,10 +255,53 @@ async function treasurySnapshot(store, tre) {
   const withdrawn = { coins: Number(meta.withdrawn && meta.withdrawn.coins) || 0, diamonds: Number(meta.withdrawn && meta.withdrawn.diamonds) || 0 };
   const log = Array.isArray(meta.log) ? meta.log : [];
   return {
-    meta, withdrawn, log, payers, spent: { coins: round2(spent.coins), diamonds: round2(spent.diamonds) },
+    meta, withdrawn, log, payers, people, spent: { coins: round2(spent.coins), diamonds: round2(spent.diamonds) },
     balance: { coins: round2(spent.coins - withdrawn.coins), diamonds: round2(spent.diamonds - withdrawn.diamonds) },
     history
   };
+}
+
+// старые траты игрока из архива казны: самые свежие из тех, что старше метки before
+async function archiveBefore(hs, key, before, limit) {
+  const meta = await hs.get(`m_${key}`, { type: 'json' });
+  const n = meta ? Number(meta.n) || 0 : 0;
+  const out = [];
+  for (let idx = n - 1; idx >= 0 && out.length < limit; idx--) {
+    const page = await hs.get(`c_${key}_${idx}`, { type: 'json' });
+    const items = page && Array.isArray(page.items) ? page.items : [];
+    for (let j = items.length - 1; j >= 0 && out.length < limit; j--) {
+      if (items[j].date < before) out.push(items[j]);
+    }
+  }
+  return out;
+}
+// страница истории казны: траты (свежие + архив) и выводы, новые сверху; before — показать только то, что старше этой метки
+const TR_PAGE = 300;
+async function treasuryPage(t, hs, before) {
+  const cand = [];
+  t.history.forEach(e => { if (e.ts < before) cand.push(e); });
+  t.log.forEach((w, i) => {
+    if (w.ts < before) cand.push({
+      kind: 'withdraw', id: 'w' + w.ts + '_' + i, ts: w.ts, currency: w.currency, amount: w.amount,
+      title: 'Вывод на баланс игры', name: w.byName || 'Админ', uid: w.by
+    });
+  });
+  let clipped = false;
+  const uids = Object.keys(t.people);
+  for (let i = 0; i < uids.length; i += 20) {
+    const part = uids.slice(i, i + 20);
+    const res = await Promise.all(part.map(u => archiveBefore(hs, 't' + u, before, TR_PAGE).catch(() => [])));
+    res.forEach((items, k) => {
+      if (items.length >= TR_PAGE) clipped = true;
+      const u = part[k], p = t.people[u] || {};
+      items.forEach(a => cand.push({ kind: 'spend', id: a.id, ts: a.date, currency: a.currency, amount: a.amount, title: a.title, uid: u, name: p.name || 'Игрок', username: p.username || null }));
+    });
+  }
+  const seen = new Set();
+  const uniq = cand.filter(e => { const k = e.kind + e.id; if (seen.has(k)) return false; seen.add(k); return true; });
+  uniq.sort((a, b) => b.ts - a.ts);
+  const items = uniq.slice(0, TR_PAGE);
+  return { items, more: uniq.length > TR_PAGE || clipped, cursor: items.length ? items[items.length - 1].ts : null };
 }
 
 // Обновить общий список топ-игроков
@@ -617,15 +673,19 @@ export default async (req) => {
     // ----- казна -----
     if (body.action === 'admin_treasury') {
       const t = await treasurySnapshot(store, tre);
-      const items = t.history.concat(t.log.map((w, i) => ({
-        kind: 'withdraw', id: 'w' + w.ts + '_' + i, ts: w.ts, currency: w.currency, amount: w.amount,
-        title: 'Вывод на баланс игры', name: w.byName || 'Админ', uid: w.by
-      })));
-      items.sort((a, b) => b.ts - a.ts);
+      const pg = await treasuryPage(t, histStore, Infinity);
       return json({
         balance: t.balance, spent: t.spent, withdrawn: t.withdrawn, payers: t.payers,
-        history: items.slice(0, 300)
+        history: pg.items, more: pg.more, cursor: pg.cursor
       });
+    }
+    // следующая страница истории казны (старше метки cursor)
+    if (body.action === 'admin_treasury_more') {
+      const before = Number(body.before);
+      if (!Number.isFinite(before) || before <= 0) return json({ error: 'bad_value' }, 400);
+      const t = await treasurySnapshot(store, tre);
+      const pg = await treasuryPage(t, histStore, before);
+      return json({ history: pg.items, more: pg.more, cursor: pg.cursor });
     }
 
     if (body.action === 'admin_withdraw') {
@@ -645,7 +705,7 @@ export default async (req) => {
       // сначала списываем из казны (если дальше сбой — откатим), потом зачисляем игроку
       const newMeta = {
         withdrawn: { coins: t.withdrawn.coins, diamonds: t.withdrawn.diamonds },
-        log: [{ ts: Date.now(), by: String(user.id), byName: displayName(user), currency, amount }].concat(t.log).slice(0, 100)
+        log: [{ ts: Date.now(), by: String(user.id), byName: displayName(user), currency, amount }].concat(t.log).slice(0, 5000)
       };
       newMeta.withdrawn[currency] = round2(newMeta.withdrawn[currency] + amount);
       await tre.setJSON('meta', newMeta);
@@ -1230,7 +1290,13 @@ export default async (req) => {
     if (current && current.bankTx) record.bankTx = current.bankTx;
     // подкрутку лудки ведёт только админ — при сохранении игры не теряем
     if (current && current.luck) record.luck = current.luck;
-    applySpends(record, body.spends);
+    const overflow = applySpends(record, body.spends);
+    if (overflow.length) {
+      // старые траты уходят в архив казны (без ограничения по количеству), чтобы история казны не обрезалась
+      try {
+        await histAdd(histStore, 't' + user.id, overflow.map(e => ({ id: String(e.id).replace(/[^\w.-]/g, '').slice(0, 40), type: 'spend', title: e.title, amount: e.amount, currency: e.currency, date: e.ts })));
+      } catch (e) { console.error('treasury archive failed', e); }
+    }
     await store.setJSON(key, record);
 
     if (refBonus) {
