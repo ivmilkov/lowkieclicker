@@ -463,7 +463,11 @@
           <button onclick="op('setSkin', 'default')">стандартный</button>
           <button onclick="op('setSkin', 'eikwon')">eikwon</button>
           <button onclick="op('setSkin', 'sorie')">sorie</button>
-          <div class="muted" style="margin-top:6px;">если скин не куплен, игрок будет его использовать, но в магазине он останется некупленным</div>
+          <div style="margin-top:10px;">
+            <button onclick="op('giveFpi')">🎁 выдать fpi</button>
+            <button onclick="op('takeFpi')">забрать fpi</button>
+          </div>
+          <div class="muted" style="margin-top:6px;">если eikwon/sorie не куплен, игрок будет его использовать, но в магазине он останется некупленным. fpi секретный: его нельзя купить, он появляется у игрока только после «выдать» (и сразу надевается)</div>
         </div>
 
         <div class="row">
@@ -730,7 +734,7 @@
         add('бонус за клик', fmt(Number(st.bonus) || 0));
         add('уровень пассива', String((st.passive && st.passive.level) || 0));
         add('энергия', fmt(Number(st.energyCurrent) || 0));
-        add('скин', (st.skins && ['eikwon', 'sorie'].includes(st.skins.equipped)) ? st.skins.equipped : 'стандартный');
+        add('скин', (st.skins && ['eikwon', 'sorie', 'fpi'].includes(st.skins.equipped)) ? st.skins.equipped : 'стандартный');
       } else {
         add('остальное', 'загрузка…');
       }
@@ -767,9 +771,9 @@
       {
         const sk = (st && st.skins) || {};
         const owned = sk.owned || {};
-        const eq = ['eikwon', 'sorie'].includes(sk.equipped) ? sk.equipped : null;
+        const eq = ['eikwon', 'sorie', 'fpi'].includes(sk.equipped) ? sk.equipped : null;
         const el = document.getElementById('skinInfo');
-        if (el) el.textContent = 'сейчас: ' + (eq || 'стандартный') + ' · куплено: ' + (['eikwon', 'sorie'].filter(x => owned[x]).join(', ') || 'ничего');
+        if (el) el.textContent = 'сейчас: ' + (eq || 'стандартный') + ' · куплено: ' + (['eikwon', 'sorie', 'fpi'].filter(x => owned[x]).join(', ') || 'ничего');
       }
     }
 

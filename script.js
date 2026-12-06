@@ -24,6 +24,14 @@
         name: 'sorie',
         price: 5000000,
         src: 'images/sorie.jpg'
+      },
+      // секретный скин: не продаётся, его выдаёт только админ
+      fpi: {
+        id: 'fpi',
+        name: 'fpi',
+        price: 0,
+        secret: true,
+        src: 'images/fpi.jpeg'
       }
     };
 
@@ -105,7 +113,8 @@
     const SKIN_WORDS = {
       def:    { name: 'лоуки',  many: 'лоуки',  manyGen: 'лоуки',   Name: 'Лоуки' },
       eikwon: { name: 'eikwon', many: 'иквоны', manyGen: 'иквонов', Name: 'eikwon' },
-      sorie:  { name: 'sorie',  many: 'сори',   manyGen: 'сори',    Name: 'sorie' }
+      sorie:  { name: 'sorie',  many: 'сори',   manyGen: 'сори',    Name: 'sorie' },
+      fpi:    { name: 'fpi',    many: 'fpi',    manyGen: 'fpi',     Name: 'Fpi' }
     };
     function skinWord(){
       const eq = state.skins && state.skins.equipped;
@@ -434,6 +443,8 @@
             if(!('equipped' in state.skins)) state.skins.equipped = null;
             // убранный скин (например, хэллоуинская тыква) больше не считается надетым
             if(state.skins.equipped && !SKINS[state.skins.equipped]) state.skins.equipped = null;
+            // секретный fpi надет только если он выдан
+            if(state.skins.equipped === 'fpi' && !state.skins.owned.fpi) state.skins.equipped = null;
           } else {
             state.skins = { owned:{}, equipped: null };
           }
@@ -1365,6 +1376,15 @@
         if(!btn) return;
         const owned = !!(state.skins && state.skins.owned && state.skins.owned[id]);
         const equipped = state.skins && state.skins.equipped === id;
+        if(SKINS[id].secret){
+          // секретный скин: виден только тому, кому его выдали; купить нельзя
+          const card = document.getElementById(id + 'Card');
+          if(card) card.style.display = owned ? '' : 'none';
+          btn.textContent = equipped ? 'в использовании' : 'использовать';
+          btn.disabled = equipped;
+          btn.classList.toggle('disabled', !!equipped);
+          return;
+        }
         if(owned){
           if(equipped){
             btn.textContent = 'в использовании';
@@ -1434,6 +1454,13 @@
             save(); updateUI();
         });
       }
+    });
+
+    document.getElementById('action-fpi').addEventListener('click', ()=>{
+      // секретный скин: надеть можно только если он выдан админом (купить нельзя)
+      if(!(state.skins.owned && state.skins.owned.fpi)) return;
+      state.skins.equipped = 'fpi';
+      save(); updateUI();
     });
 
     resetSkinBtn.addEventListener('click', ()=>{
