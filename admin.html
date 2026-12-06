@@ -721,7 +721,7 @@
         add('бонус за клик', fmt(Number(st.bonus) || 0));
         add('уровень пассива', String((st.passive && st.passive.level) || 0));
         add('энергия', fmt(Number(st.energyCurrent) || 0));
-        add('скин', (st.skins && st.skins.equipped) || 'стандартный');
+        add('скин', (st.skins && ['eikwon', 'sorie'].includes(st.skins.equipped)) ? st.skins.equipped : 'стандартный');
       } else {
         add('остальное', 'загрузка…');
       }

@@ -432,6 +432,8 @@
             state.skins = parsed.skins;
             if(!state.skins.owned || typeof state.skins.owned !== 'object') state.skins.owned = {};
             if(!('equipped' in state.skins)) state.skins.equipped = null;
+            // убранный скин (например, хэллоуинская тыква) больше не считается надетым
+            if(state.skins.equipped && !SKINS[state.skins.equipped]) state.skins.equipped = null;
           } else {
             state.skins = { owned:{}, equipped: null };
           }
