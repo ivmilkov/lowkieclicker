@@ -109,7 +109,7 @@
     };
     function skinWord(){
       const eq = state.skins && state.skins.equipped;
-      return (eq && SKIN_WORDS[eq] && state.skins.owned && state.skins.owned[eq]) ? SKIN_WORDS[eq] : SKIN_WORDS.def;
+      return (eq && SKIN_WORDS[eq]) ? SKIN_WORDS[eq] : SKIN_WORDS.def;
     }
     // все тексты в index.html с пометкой data-skin="name|many|manyGen|Name"
     let skinTextsKey = null;

@@ -458,6 +458,15 @@
         </div>
 
         <div class="row">
+          <h3>скин</h3>
+          <div class="small" id="skinInfo" style="margin-bottom:8px;"></div>
+          <button onclick="op('setSkin', 'default')">стандартный</button>
+          <button onclick="op('setSkin', 'eikwon')">eikwon</button>
+          <button onclick="op('setSkin', 'sorie')">sorie</button>
+          <div class="muted" style="margin-top:6px;">если скин не куплен, игрок будет его использовать, но в магазине он останется некупленным</div>
+        </div>
+
+        <div class="row">
           <h3>бусты</h3>
           <button onclick="op('maxBoost')">открыть все бусты</button>
         </div>
@@ -755,13 +764,20 @@
       renderBan();
       const st = details[String(p.id)];
       if (st) document.getElementById('holdToTapToggle').checked = !!st.holdToTap;
+      {
+        const sk = (st && st.skins) || {};
+        const owned = sk.owned || {};
+        const eq = ['eikwon', 'sorie'].includes(sk.equipped) ? sk.equipped : null;
+        const el = document.getElementById('skinInfo');
+        if (el) el.textContent = 'сейчас: ' + (eq || 'стандартный') + ' · куплено: ' + (['eikwon', 'sorie'].filter(x => owned[x]).join(', ') || 'ничего');
+      }
     }
 
     // ---------- действия над выбранным игроком ----------
     async function op(name, value, silent) {
       const p = sel();
       if (!p) return alert('выбери игрока');
-      if (value !== undefined && typeof value === 'string' && name !== 'setNickname') {
+      if (value !== undefined && typeof value === 'string' && name !== 'setNickname' && name !== 'setSkin') {
         if (value.trim() === '' || isNaN(Number(value))) return alert('введи корректное число');
       }
       const r = await api({ action: 'admin_update', targetId: String(p.id), act: name, value });
