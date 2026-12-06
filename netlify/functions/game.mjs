@@ -871,9 +871,29 @@ export default async (req) => {
       if (keepNick) rec.state.nickname = keepNick;
       if (keepOverride) rec.state.nickOverride = keepOverride;
       rec.refReset = true;
+      delete rec.fpi;
       rec.rev = (rec.rev || 0) + 1; rec.deviceId = 'admin'; rec.updatedAt = now;
       await store.setJSON(tkey, rec);
       try { await updateTop(lb, tid, rec.name || 'Игрок', 0, safePhoto(rec.photoUrl)); } catch (e) {}
+      return json({ ok: true, summary: summary(rec), state: rec.state });
+    }
+
+    // секретный скин fpi: выдать (куплен и сразу надет) или забрать
+    if (body.action === 'admin_update' && (body.act === 'giveFpi' || body.act === 'takeFpi')) {
+      const stt = rec.state;
+      if (!stt.skins || typeof stt.skins !== 'object') stt.skins = { owned: {}, equipped: null };
+      if (!stt.skins.owned || typeof stt.skins.owned !== 'object') stt.skins.owned = {};
+      if (body.act === 'giveFpi') {
+        stt.skins.owned.fpi = true;
+        stt.skins.equipped = 'fpi';
+        rec.fpi = { at: Date.now(), by: String(user.id) };
+      } else {
+        delete stt.skins.owned.fpi;
+        if (stt.skins.equipped === 'fpi') stt.skins.equipped = null;
+        delete rec.fpi;
+      }
+      rec.rev = (rec.rev || 0) + 1; rec.deviceId = 'admin'; rec.updatedAt = Date.now();
+      await store.setJSON(tkey, rec);
       return json({ ok: true, summary: summary(rec), state: rec.state });
     }
 
@@ -1290,6 +1310,12 @@ export default async (req) => {
     if (current && current.bankTx) record.bankTx = current.bankTx;
     // подкрутку лудки ведёт только админ — при сохранении игры не теряем
     if (current && current.luck) record.luck = current.luck;
+    // секретный скин fpi выдаёт только админ: без выдачи игрок не может ни получить, ни надеть его, даже подделав сохранение
+    if (current && current.fpi) record.fpi = current.fpi;
+    else if (st.skins && typeof st.skins === 'object') {
+      if (st.skins.owned && typeof st.skins.owned === 'object') delete st.skins.owned.fpi;
+      if (st.skins.equipped === 'fpi') st.skins.equipped = null;
+    }
     const overflow = applySpends(record, body.spends);
     if (overflow.length) {
       // старые траты уходят в архив казны (без ограничения по количеству), чтобы история казны не обрезалась
