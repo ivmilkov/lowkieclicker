@@ -458,6 +458,13 @@
         </div>
 
         <div class="row">
+          <h3>таблица лидеров</h3>
+          <div class="small" id="lbHideInfo" style="margin-bottom:8px;"></div>
+          <button id="lbHideBtn" onclick="toggleLbHidden()">скрыть из лидеров</button>
+          <div class="muted" style="margin-top:6px;">скрытый игрок не показывается в таблице лидеров ни у кого (в том числе у себя); играть и сохраняться продолжает как обычно</div>
+        </div>
+
+        <div class="row">
           <h3>скин</h3>
           <div class="small" id="skinInfo" style="margin-bottom:8px;"></div>
           <button onclick="op('setSkin', 'default')">стандартный</button>
@@ -766,6 +773,13 @@
       const st = details[String(p.id)];
       if (st) document.getElementById('holdToTapToggle').checked = !!st.holdToTap;
       {
+        const hid = !!p.lbHidden;
+        const li = document.getElementById('lbHideInfo');
+        if (li) li.textContent = hid ? 'сейчас: скрыт из лидеров 🙈' : 'сейчас: показывается в лидерах';
+        const lb = document.getElementById('lbHideBtn');
+        if (lb) lb.textContent = hid ? 'показать в лидерах' : 'скрыть из лидеров';
+      }
+      {
         const sk = (st && st.skins) || {};
         const owned = sk.owned || {};
         const eq = ['eikwon', 'sorie', 'fpi'].includes(sk.equipped) ? sk.equipped : null;
@@ -791,6 +805,12 @@
       details[String(p.id)] = r.data.state;
       renderAll();
       if (!silent) alert('сохранено! игрок увидит изменения при следующем открытии игры (или в течение минуты)');
+    }
+
+    function toggleLbHidden() {
+      const p = sel();
+      if (!p) return alert('выбери игрока');
+      op('setLbHidden', !p.lbHidden, true);
     }
 
     function burn() {
