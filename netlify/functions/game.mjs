@@ -163,7 +163,8 @@ function summary(rec) {
     isAdmin: ADMIN_IDS.includes(String(rec.tgId)),
     photo: safePhoto(rec.photoUrl),
     bank: bankModeOf(rec.tgId, rec),
-    luck: luckModeOf(rec)
+    luck: luckModeOf(rec),
+    lbHidden: !!(rec && rec.lbHidden)
   };
 }
 
@@ -308,6 +309,17 @@ async function treasuryPage(t, hs, before) {
 async function updateTop(lb, id, name, total, photo) {
   const top = (await lb.get('top', { type: 'json' })) || { entries: {} };
   const entries = top.entries || {};
+
+  // игрок скрыт админом из лидеров — в таблицу не попадает (и если был, убираем)
+  if (top.hidden && top.hidden[id]) {
+    if (entries[id]) {
+      delete entries[id];
+      top.entries = entries;
+      top.updatedAt = Date.now();
+      await lb.setJSON('top', top);
+    }
+    return;
+  }
 
   // 0 монет (например, сбросил прогресс) — убираем игрока из таблицы
   if (!(total > 0)) {
@@ -826,6 +838,28 @@ export default async (req) => {
     }
 
     // подкрутка лудки: normal — как есть, win — всегда везёт, lose — никогда не везёт
+    // скрыть игрока из таблицы лидеров / вернуть обратно
+    if (body.action === 'admin_update' && body.act === 'setLbHidden') {
+      const hide = body.value === true || body.value === 'true';
+      const top = (await lb.get('top', { type: 'json' })) || { entries: {} };
+      top.hidden = top.hidden || {};
+      top.entries = top.entries || {};
+      if (hide) {
+        rec.lbHidden = { at: Date.now(), by: String(user.id) };
+        top.hidden[tid] = true;
+        delete top.entries[tid];
+        top.updatedAt = Date.now();
+        await lb.setJSON('top', top);
+      } else {
+        delete rec.lbHidden;
+        delete top.hidden[tid];
+        await lb.setJSON('top', top);
+        try { if (!activeBan(rec)) await updateTop(lb, tid, rec.name || rec.firstName || 'Игрок', Math.floor(Number(rec.state.total) || 0), safePhoto(rec.photoUrl)); } catch (e) {}
+      }
+      await store.setJSON(tkey, rec);
+      return json({ ok: true, summary: summary(rec), state: rec.state });
+    }
+
     if (body.action === 'admin_update' && body.act === 'luck') {
       const mode = body.value;
       if (!['normal', 'win', 'good', 'bad', 'lose'].includes(mode)) return json({ error: 'bad_value' }, 400);
@@ -1214,7 +1248,7 @@ export default async (req) => {
     }
 
     const list = Object.entries(top.entries || {})
-      .filter(([, e]) => e.t > 0)
+      .filter(([id, e]) => e.t > 0 && !(top.hidden && top.hidden[id]))
       .sort((a, b) => b[1].t - a[1].t)
       .slice(0, TOP_SIZE)
       .map(([id, e], i) => ({
@@ -1296,6 +1330,8 @@ export default async (req) => {
     if (current && current.bankTx) record.bankTx = current.bankTx;
     // подкрутку лудки ведёт только админ — при сохранении игры не теряем
     if (current && current.luck) record.luck = current.luck;
+    // скрытие из лидеров ведёт только админ — при сохранении игры не теряем
+    if (current && current.lbHidden) record.lbHidden = current.lbHidden;
     // секретный скин fpi ставит только админ. Пока он надет, выдача сохраняется; как только игрок сменил скин,
     // выдача сгорает и вернуть fpi самому нельзя. Подделав сохранение, получить fpi тоже нельзя.
     if (st.skins && typeof st.skins === 'object') {
