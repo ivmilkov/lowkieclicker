@@ -782,6 +782,29 @@
   </div>
 </div>
 
+<script>
+// страховка: кнопка «Новости» работает, даже если в каком-то скрипте ниже случится ошибка,
+// а ошибки запоминаются — их можно посмотреть, нажав 5 раз на заголовок «Новости»
+(function(){
+  var errs = window.__lkErrors = [];
+  function rec(m){ try{ errs.push(new Date().toLocaleTimeString()+' '+m); if(errs.length>30) errs.shift(); }catch(e){} }
+  window.addEventListener('error', function(e){ rec((e.message||'error')+' @ '+String(e.filename||'').split('/').pop()+':'+(e.lineno||'')); });
+  window.addEventListener('unhandledrejection', function(e){ rec('promise: '+(e.reason && (e.reason.message||e.reason))); });
+  var taps=0, tapT=0;
+  document.addEventListener('click', function(e){
+    var t = e.target;
+    if(!t || !t.closest) return;
+    var m = document.getElementById('newsModal');
+    if(!m) return;
+    if(t.closest('#openNewsBtn')){ m.classList.add('open'); return; }
+    if(t.closest('#closeNews')){ m.classList.remove('open'); return; }
+    if(t.closest('#newsModal .hm-title')){
+      var now = Date.now(); taps = (now - tapT < 600) ? taps+1 : 1; tapT = now;
+      if(taps >= 5){ taps = 0; alert(errs.length ? 'ошибки:\n\n'+errs.join('\n') : 'ошибок нет'); }
+    }
+  }, true);
+})();
+</script>
 <script src="script.js?v=20261219b"></script>
 <script src="casino.js?v=20261219b"></script>
 <script src="winter.js?v=20261219b"></script>
