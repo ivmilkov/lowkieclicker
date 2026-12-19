@@ -118,13 +118,28 @@
     trade: ['💱', 'торговля алмазами'], upgrade: ['⚡', 'прокачки']
   };
 
+  // имя игрока для итогов: ник из Telegram (имя и фамилия), а не @юзернейм
+  function playerName() {
+    try { if (state.nickOverride && state.nickname) return String(state.nickname); } catch (e) {}
+    try {
+      const u = window.Telegram && Telegram.WebApp && Telegram.WebApp.initDataUnsafe && Telegram.WebApp.initDataUnsafe.user;
+      if (u) {
+        const n = [u.first_name, u.last_name].filter(Boolean).join(' ').trim();
+        if (n) return n;
+        if (u.username) return u.username;
+      }
+    } catch (e) {}
+    const nn = state.nickname && state.nickname !== 'telegram_nik' ? String(state.nickname).replace(/^@/, '') : '';
+    return nn || 'игрок';
+  }
+
   async function collectData() {
     try { if (typeof loadAllArchive === 'function') await Promise.race([loadAllArchive(), new Promise(r => setTimeout(r, 9000))]); } catch (e) {}
     const w = W() || {};
     let items = [];
     try { items = (typeof historyAll === 'function' ? historyAll() : (state.history || [])).filter(it => it && it.date >= new Date(YEAR, 0, 1).getTime()); } catch (e) {}
     const D = {
-      nick: (state.nickname && state.nickname !== 'telegram_nik') ? state.nickname : 'игрок',
+      nick: playerName(),
       ops: items.length, cats: {}, hours: new Array(24).fill(0), perDay: {},
       spend: null, income: null, spentUpg: 0, spentSkins: 0, incomeCoins: 0, spentCoins: 0
     };
@@ -191,7 +206,7 @@
     // ивент и адвент
     D.advent = state.advent && state.advent.opened ? Object.keys(state.advent.opened).length : 0;
     const sg = state.santa;
-    D.santa = sg && sg.planted ? { stage: (sg.stage || 0) + 1, coins: sg.totalCoins || 0, dia: sg.totalDiamonds || 0 } : null;
+    D.santa = sg && sg.planted ? { stage: (sg.stage || 0) + 1, idx: sg.stage || 0, coins: sg.totalCoins || 0, dia: sg.totalDiamonds || 0, upg: Object.keys(sg.upg || {}).filter(k => k !== 'auto').reduce((a, k) => a + (Number(sg.upg[k]) || 0), 0), auto: !!(sg.upg && sg.upg.auto) } : null;
     // скины
     const sk = state.skins || {};
     D.skinOwned = Object.keys(sk.owned || {}).filter(k => sk.owned[k]).length;
@@ -454,10 +469,34 @@
       '<div class="wr-line r3">' + plural(D.friends, 'друга', 'друзей', 'друзей') + '</div>' +
       '<div class="wr-ovlist">' + D.friendList.map((n, i) => '<div class="wr-ov" style="animation-delay:' + (1.1 + i * 0.25) + 's">🤝 ' + esc(n) + '</div>').join('') + '</div>' });
 
+    // --- новый год: Дед Мороз ---
+    const nyOver = Date.now() > new Date(YEAR + 1, 0, 3, 23, 59, 59).getTime(); // ивент закончился 3 января
+    if (D.santa || D.advent || !nyOver) S.push({ th: 'ny', em: ['❄️', '🎁', '⛄', '🦌'], html: () => {
+      const SE = window.SantaEvent, sg = D.santa;
+      let h = '<div class="wr-kicker r1">новогодний ивент</div>' + (nyOver ? '<div class="wr-sub r1">20 декабря — 3 января</div>' : '');
+      if (sg) {
+        let pic = ''; try { pic = SE && SE.svg ? SE.svg(sg.idx) : ''; } catch (e) {}
+        const name = (SE && SE.stageName) ? SE.stageName(sg.idx) : '';
+        const total = (SE && SE.stagesCount) ? SE.stagesCount() : 24;
+        if (pic) h += '<div class="wr-santa r2">' + pic + '</div>';
+        else h += '<div class="wr-pumpkin r2">🎅</div>';
+        h += '<div class="wr-line r3">' + (nyOver ? 'твой Дед Мороз дорос до' : 'твой Дед Мороз сейчас —') + '</div><div class="wr-big sm r3">' + esc(name || ('стадия ' + sg.stage)) + '</div>' +
+          '<div class="wr-sub r4">стадия ' + sg.stage + ' из ' + total + (sg.stage >= total ? ' · босс! 💪' : '') + '</div>';
+        if (sg.coins || sg.dia) h += '<div class="wr-chip r4">' + (nyOver ? 'подарил за ивент ' : 'уже подарил ') + fmt(sg.coins) + ' монет и ' + fmt(sg.dia) + ' алм.</div>';
+        const ex = []; if (sg.upg) ex.push('🛠️ улучшений: ' + sg.upg); if (sg.auto) ex.push('🤖 автопрокачка'); if (D.advent) ex.push('🎁 окошек адвента: ' + D.advent);
+        if (ex.length) h += '<div class="wr-sub r5">' + ex.join(' · ') + '</div>';
+      } else {
+        h += '<div class="wr-pumpkin r2">🎅</div>' + (nyOver
+          ? '<div class="wr-line r3">в этот раз Дед Мороз так и проспал в сугробе 😴</div>'
+          : '<div class="wr-line r3">Дед Мороз ещё спит в сугробе</div><div class="wr-sub r4">ивент идёт до 3 января — разбуди его и получай подарки каждый час</div>') +
+          (D.advent ? '<div class="wr-chip r5">🎁 окошек адвента открыто: ' + D.advent + '</div>' : '');
+      }
+      return h; } });
+
     // --- хэллоуин ---
     S.push({ th: 'hw', em: ['🎃', '👻', '🦇', '🕸️'], html: () => {
       const h = D.hw; const st = h.stage >= 0 ? HW_STAGES[Math.min(h.stage, HW_STAGES.length - 1)] : null;
-      let body = '<div class="wr-kicker r1">помнишь хэллоуин?</div><div class="wr-pumpkin r2">🎃</div><div class="wr-sub r2">27 октября — 3 ноября</div>';
+      let body = '<div class="wr-kicker r1">а помнишь хэллоуин?</div><div class="wr-pumpkin r2">🎃</div><div class="wr-sub r2">27 октября — 3 ноября</div>';
       if (h.found && (st || h.coins || h.dia || h.upg || h.sweets || h.tricks)) {
         if (st) body += '<div class="wr-line r3">твоя тыква доросла до</div><div class="wr-big sm r3">' + esc(st) + '</div><div class="wr-sub r4">стадия ' + (h.stage + 1) + ' из ' + HW_STAGES.length + '</div>';
         if (h.coins || h.dia) body += '<div class="wr-chip r4">подарила ' + fmt(h.coins) + ' монет и ' + fmt(h.dia) + ' алм.</div>';
