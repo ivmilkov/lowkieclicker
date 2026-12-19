@@ -463,8 +463,10 @@
       leaders.error = true;
     }
     leaders.at = Date.now();
+    try { if (!leaders.error && window.LowkieWrap) window.LowkieWrap.onLeaders(leaders.list); } catch (e) {} // «итоги года»: считаем обгоны
     renderLeadersCloud();
   }
+  window.LowkieLeaders = { fetch: fetchLeaders };
 
   const friendsTabBtn = document.getElementById('tab-friends');
   if (friendsTabBtn) friendsTabBtn.addEventListener('click', () => { renderLeadersCloud(); fetchLeaders(); });
@@ -602,6 +604,7 @@
   // РЕФЕРАЛЬНАЯ СИСТЕМА: ссылка, статистика, список друзей (всё считает сервер)
   // =====================================================================
   let refData = null;
+  window.LowkieRef = { link: () => (refData && refData.link) || null, data: () => refData };
   const refEl = id => document.getElementById(id);
   const fmtN = n => Number(n || 0).toLocaleString('ru-RU');
 

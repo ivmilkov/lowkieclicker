@@ -25,6 +25,15 @@
         price: 5000000,
         src: 'images/sorie.jpg'
       },
+      // новогодний скин: продаётся с 20 декабря до конца ивента (3 января); купленный остаётся у игрока насовсем
+      santa: {
+        id: 'santa',
+        name: 'дед мороз',
+        price: 10000,
+        src: 'images/santa.png',
+        from: new Date(2026, 11, 20, 0, 0, 0).getTime(),
+        until: new Date(2027, 0, 3, 23, 59, 59).getTime()
+      },
       // секретный скин: нет в магазине, его ставит только админ (вернуть самому после смены нельзя)
       fpi: {
         id: 'fpi',
@@ -114,7 +123,8 @@
       def:    { name: 'лоуки',  many: 'лоуки',  manyGen: 'лоуки',   Name: 'Лоуки' },
       eikwon: { name: 'eikwon', many: 'иквоны', manyGen: 'иквонов', Name: 'eikwon' },
       sorie:  { name: 'sorie',  many: 'сори',   manyGen: 'сори',    Name: 'sorie' },
-      fpi:    { name: 'fpi',    many: 'fpi',    manyGen: 'fpi',     Name: 'Fpi' }
+      fpi:    { name: 'fpi',    many: 'fpi',    manyGen: 'fpi',     Name: 'Fpi' },
+      santa:  { name: 'дед мороз', many: 'деды морозы', manyGen: 'дедов морозов', Name: 'Дед Мороз' }
     };
     function skinWord(){
       const eq = state.skins && state.skins.equipped;
@@ -482,6 +492,9 @@
           }
           if(parsed.casino && typeof parsed.casino === 'object') state.casino = parsed.casino; // лудка (casino.js)
           if(parsed.advent && typeof parsed.advent === 'object') state.advent = parsed.advent; // адвент-календарь (winter.js)
+          if(parsed.pumpkin && typeof parsed.pumpkin === 'object') state.pumpkin = parsed.pumpkin; // хэллоуинская тыква: не теряем при сохранении
+          if(parsed.wrap && typeof parsed.wrap === 'object') state.wrap = parsed.wrap; // «итоги года» (wrapped.js)
+          if(parsed.santa && typeof parsed.santa === 'object') state.santa = parsed.santa; // новогодний ивент с Дедом Морозом (santa.js)
           if(parsed.multimini && typeof parsed.multimini === 'object'){
             state.multimini = parsed.multimini;
             state.multimini.totalBonus = Number(state.multimini.totalBonus) || 0;
@@ -728,6 +741,8 @@
 
     // показ что приходят монеты при тапе
     function showPop(x,y,amount){
+      // скин «дед мороз»: вместо цифры из картинки разлетаются маленькие подарки (santa.js)
+      if(state.skins && state.skins.equipped === 'santa' && window.SantaFx){ window.SantaFx.gifts(x, y); return; }
       const el = document.createElement('div');
       el.className='coin-pop';
       el.style.left = (x-8)+'px';
@@ -1374,6 +1389,14 @@
         if(!btn) return;
         const owned = !!(state.skins && state.skins.owned && state.skins.owned[id]);
         const equipped = state.skins && state.skins.equipped === id;
+        // сезонный скин: до начала и после конца продажи виден только тем, кто его купил
+        if(SKINS[id].from){
+          const nowT = Date.now();
+          const onSale = nowT >= SKINS[id].from && nowT <= SKINS[id].until;
+          const card = btn.closest('.upgrade-card');
+          if(card) card.style.display = (owned || onSale) ? '' : 'none';
+          if(!owned && !onSale){ btn.disabled = true; return; }
+        }
         if(owned){
           if(equipped){
             btn.textContent = 'в использовании';
@@ -1441,6 +1464,27 @@
             state.skins.equipped = id;
             addHistory('spend', `Покупка Скина ${SKINS[id].name}`, `-${formatNum(SKINS[id].price)} монет`);
             save(); updateUI();
+        });
+      }
+    });
+
+    document.getElementById('action-santa').addEventListener('click', ()=>{
+      const id = 'santa';
+      if(state.skins.owned[id]){
+        state.skins.equipped = id;
+        save(); updateUI();
+      } else {
+        const nowT = Date.now();
+        if(nowT < SKINS[id].from || nowT > SKINS[id].until) return; // вне периода продажи
+        if(state.total < SKINS[id].price) return;
+        openConfirm(`Скин "${SKINS[id].name}"`, `${formatNum(SKINS[id].price)} монет`, () => {
+          const t2 = Date.now();
+          if(t2 < SKINS[id].from || t2 > SKINS[id].until || state.total < SKINS[id].price || state.skins.owned[id]) return;
+          state.total -= SKINS[id].price;
+          state.skins.owned[id] = true;
+          state.skins.equipped = id;
+          addHistory('spend', `Покупка Скина ${SKINS[id].name}`, `-${formatNum(SKINS[id].price)} монет`);
+          save(); updateUI();
         });
       }
     });

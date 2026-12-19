@@ -400,13 +400,17 @@
     return b;
   }
   const hist = $('historyWidget');
-  const nyBtn = makeWidget('openNYBtn', 'ny', '🎄', 'Новогодний ивент', 'nyDesc', 'Старт 20 декабря', false);
+  const nyBtn = makeWidget('openNYBtn', 'ny', '🎄', 'Новогодний ивент', 'nyDesc', 'Старт 20 декабря', true);
   const advBtn = makeWidget('openAdventBtn', 'advent', '🎁', 'Адвент-календарь', 'advDesc', 'Подарок каждый день', true);
   if (hist && hist.parentNode) {
     hist.parentNode.insertBefore(nyBtn, hist.nextSibling);
     hist.parentNode.insertBefore(advBtn, nyBtn.nextSibling);
   }
-  nyBtn.addEventListener('click', () => { tickNY(); nyModal.classList.add('open'); });
+  nyBtn.addEventListener('click', () => {
+    // с 20 декабря кнопка открывает настоящий ивент (santa.js), до этого — таймер
+    if (Date.now() >= NY_START && window.SantaEvent) { window.SantaEvent.open(); return; }
+    tickNY(); nyModal.classList.add('open');
+  });
   advBtn.addEventListener('click', () => { renderGrid(); updateAdvInfo(); advModal.classList.add('open'); });
 
   function refreshButtons() {
@@ -421,10 +425,12 @@
       return true;
     }
     // ивент
-    if (now < NY_START) {
-      setText($('nyDesc'), 'Старт 20 декабря');
+    if (now < NY_START || !window.SantaEvent) {
+      setText($('nyDesc'), now < NY_START ? 'Старт 20 декабря' : 'Ивент ещё не запущен');
+      $('openNYBtnBadge').classList.remove('on');
     } else {
-      setText($('nyDesc'), 'Ивент ещё не запущен');
+      setText($('nyDesc'), window.SantaEvent.desc());
+      $('openNYBtnBadge').classList.toggle('on', window.SantaEvent.ready());
     }
     // календарь
     const today = new Date().getDate();
