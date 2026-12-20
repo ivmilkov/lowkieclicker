@@ -681,6 +681,8 @@
       autoGrow();
       refreshUI();
       // началась/закончилась продажа скина: обновить магазин скинов
+      const np = document.getElementById('newsPromo');
+      if (np) np.style.display = (Date.now() >= PROMO_START) ? '' : 'none';
       const nw = document.getElementById('newsSanta');
       if (nw) nw.style.display = (Date.now() >= EVENT_START) ? '' : 'none';
       const sale = isEventActive();
@@ -719,6 +721,8 @@
   window.SantaEvent = {
     open: openModal,
     svg: getSantaSVG,
+    stageName: i => (STAGES[i] ? STAGES[i].name : ''),
+    stagesCount: () => STAGES.length,
     started: () => Date.now() >= EVENT_START,
     desc: function () {
       if (!isEventActive()) return Date.now() < EVENT_START ? 'Старт 20 декабря' : 'Ивент завершён';
