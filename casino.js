@@ -152,6 +152,7 @@
     if (c.recent.length > 20) c.recent.length = 20;
 
     const net = round2(pay - r.bet);
+    try { if (window.LowkieWrap && window.LowkieWrap.casino) window.LowkieWrap.casino(r.cur, net, r.g); } catch (e) {} // для итогов года
     // деп уже записан при старте раунда, тут — только выигрыш
     if (pay > 0) addHistory('income', `Лудка · ${GAMES[r.g] ? GAMES[r.g].name : 'игра'} ×${fmtM(mult)}`, `+${fmtAmt(r.cur, pay)} ${unit(r.cur)}`);
     else save();

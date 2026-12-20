@@ -27,8 +27,25 @@
     if (!Array.isArray(w.days)) w.days = [];
     if (!Array.isArray(w.overtakes)) w.overtakes = [];
     ['peakCoins', 'peakDia', 'taps', 'bestRank'].forEach(k => { w[k] = Number(w[k]) || 0; });
+    if (!w.daily || typeof w.daily !== 'object' || Array.isArray(w.daily)) w.daily = {}; // по дням: c — макс. монет, d — макс. алмазов, t — тапов (для итогов следующих лет)
+    if (!w.sess || typeof w.sess !== 'object' || Array.isArray(w.sess)) w.sess = { len: 0, day: '' }; // самая длинная игра подряд (мс) и дата
+    if (!w.cas || typeof w.cas !== 'object' || Array.isArray(w.cas)) w.cas = {};   // лудка: cas.c / cas.d = { win:[сумма, ts, игра], lose:[сумма, ts, игра] }
     if (!w.first) w.first = Date.now();
     return w;
+  }
+  function dayEntry(w, k) { let e = w.daily[k]; if (!e) e = w.daily[k] = { c: 0, d: 0, t: 0, h: 0 }; return e; } // h — маска часов суток, в которые заходил
+  function pruneDaily(w) { // храним не больше ~800 дней (около 2 лет)
+    const ks = Object.keys(w.daily); if (ks.length <= 800) return;
+    ks.sort().slice(0, ks.length - 800).forEach(k => { delete w.daily[k]; });
+  }
+  // сессия = непрерывная игра: пауза больше 5 минут её обрывает. Считаем в памяти, лишних записей нет
+  let sessStart = 0, sessLast = 0;
+  function activity() {
+    const w = W(); if (!w) return; const now = Date.now();
+    if (!sessStart || now - sessLast > 5 * 60000) sessStart = now;
+    sessLast = now;
+    const len = now - sessStart;
+    if (len > (w.sess.len || 0)) { w.sess.len = len; w.sess.day = dayKey(now); }
   }
   let lastSaveAt = 0;
   function track() {
@@ -40,6 +57,11 @@
       if (coins > w.peakCoins) { w.peakCoins = coins; ch = true; }
       if (dia > w.peakDia) { w.peakDia = dia; ch = true; }
       const k = dayKey(Date.now());
+      const de = dayEntry(w, k);
+      if (coins > de.c) { de.c = coins; ch = true; }
+      if (dia > de.d) { de.d = dia; ch = true; }
+      { const bit = 1 << new Date().getHours(); if (!((de.h || 0) & bit)) { de.h = (de.h || 0) | bit; ch = true; } }
+      pruneDaily(w);
       if (w.days[w.days.length - 1] !== k && !w.days.includes(k)) { w.days.push(k); if (w.days.length > 800) w.days.shift(); ch = true; }
       if (!w.hw) { // сохраняем хэллоуинскую тыкву в итоги, чтобы она не потерялась и синхронизировалась с Telegram
         let pk = state.pumpkin;
@@ -53,11 +75,23 @@
   setInterval(track, 3000);
   setTimeout(track, 800);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { lastSaveAt = 0; track(); } });
+  document.addEventListener('pointerdown', activity, { passive: true, capture: true });
   const tapEl = $('tapArea');
-  if (tapEl) tapEl.addEventListener('pointerdown', () => { const w = W(); if (w) { w.taps++; w.tapsDirty = true; } }, { passive: true });
+  if (tapEl) tapEl.addEventListener('pointerdown', () => { const w = W(); if (w) { w.taps++; dayEntry(w, dayKey(Date.now())).t++; w.tapsDirty = true; } }, { passive: true });
 
   // обгоны: сравниваем таблицу лидеров с прошлым снимком
   window.LowkieWrap = {
+    // вызывается из casino.js после каждого раунда: запоминаем крупнейший выигрыш и проигрыш
+    casino(cur, net, game) {
+      try {
+        const w = W(); if (!w || !Number.isFinite(net) || net === 0) return;
+        const key = cur === 'diamonds' ? 'd' : 'c';
+        const c = w.cas[key] || (w.cas[key] = {});
+        const name = String(game || '').slice(0, 20);
+        if (net > 0 && (!c.win || net > c.win[0])) c.win = [net, Date.now(), name];
+        if (net < 0 && (!c.lose || -net > c.lose[0])) c.lose = [-net, Date.now(), name];
+      } catch (e) {}
+    },
     onLeaders(list) {
       try {
         const w = W(); if (!w || !Array.isArray(list)) return;
