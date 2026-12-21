@@ -594,7 +594,7 @@
     upgWrap.insertBefore(upgSection, upgWrap.firstChild);
     $('santaUpgList').innerHTML = UPGRADES.map(u =>
       '<div class="upgrade-card" id="su-card-' + u.id + '">' +
-        '<div class="upgrade-info"><strong>' + u.icon + ' ' + u.name + ' <span class="pu-lvl" id="su-lvl-' + u.id + '"></span></strong>' +
+        '<div class="upgrade-info"><strong>' + u.name + ' <span class="pu-lvl" id="su-lvl-' + u.id + '"></span></strong>' +
         '<div class="price" id="su-price-' + u.id + '"></div>' +
         '<div style="color:var(--muted)" id="su-desc-' + u.id + '"></div></div>' +
         '<div class="skin-actions"><button class="buy-btn" id="su-btn-' + u.id + '" data-id="' + u.id + '">купить</button>' +
