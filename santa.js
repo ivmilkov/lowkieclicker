@@ -583,7 +583,7 @@
     upgSection.className = 'santa-block';
     upgSection.style.display = 'none';
     upgSection.innerHTML =
-      '<div class="hb-head"><span class="hb-title">🎅 мастерская Деда Мороза</span><span class="hb-tag">ивент до 3 января</span></div>' +
+      '<div class="hb-head"><span class="hb-title">мастерская Деда Мороза</span><span class="hb-tag">ивент до 3 января</span></div>' +
       '<div class="hb-sub">10 улучшений для Деда Мороза: ускоряют рост и увеличивают доход, поэтому окупаются, пока он дарит монеты и алмазы.</div>' +
       '<div id="santaPromo" class="hb-promo" style="display:none">' +
         '<div class="hp-title">🎄 новогодняя акция</div>' +
