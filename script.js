@@ -1,3 +1,119 @@
+// ===== ЗАЩИТА ОТ ПОДМЕНЫ ВРЕМЕНИ НА УСТРОЙСТВЕ =====
+// Подключается ПЕРВЫМ, до script.js (иначе игра успеет сохранить накрученные при запуске монеты).
+// Если время на телефоне не совпадает с настоящим (сверяем с сервером), игра переходит в режим просмотра:
+//  - ничего нельзя купить, сыграть или натапать;
+//  - прогресс не сохраняется ни на телефоне, ни на сервере (накрученные монеты остаются только на экране);
+//  - как только время вернули, страница перезагружается и показывает настоящие монеты.
+(function () {
+  'use strict';
+  if (window.__clockLoaded) return;
+  window.__clockLoaded = true;
+
+  const API = '/.netlify/functions/game';
+  const LIMIT = 5 * 60 * 1000;      // допустимое расхождение с сервером
+  const JUMP = 4000;                 // скачок часов, который считаем подозрительным
+  // ok — время сверено и верное; checking — идёт проверка (сохранять нельзя); bad — время неверное;
+  // offline — сервер недоступен, проверить нельзя (играть можно)
+  let st = 'checking';
+  let hadBad = false, busy = false, startedAt = Date.now();
+  let lastWall = Date.now(), lastMono = performance.now();
+  let banner = null;
+
+  function blocked() { return st === 'bad' || st === 'checking'; }
+  window.LowkieClock = { blocked, state: () => st };
+
+  // --- проверка у сервера ---
+  async function serverNow() {
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 4500);
+    try {
+      const t0 = Date.now();
+      const res = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'time' }), cache: 'no-store', signal: ctl.signal });
+      const t1 = Date.now();
+      if (!res.ok) return null;
+      const d = await res.json();
+      if (!d || typeof d.now !== 'number') return null;
+      return d.now - Math.round((t0 + t1) / 2); // на сколько часы устройства отстают от сервера
+    } catch (e) { return null; } finally { clearTimeout(to); }
+  }
+  async function verify() {
+    if (busy) return; busy = true;
+    try {
+      const skew = await serverNow();
+      if (skew === null) { // сервера нет: если часы только что скакнули, остаёмся осторожными ещё чуть-чуть, иначе играем как обычно
+        if (st === 'checking' || st === 'offline') st = 'offline';
+        else if (st === 'bad') st = 'bad';
+        return;
+      }
+      if (Math.abs(skew) > LIMIT) { setBad(); return; }
+      const was = st;
+      st = 'ok'; lastWall = Date.now(); lastMono = performance.now();
+      if (was === 'bad' || hadBad) { location.reload(); return; } // время вернули: показываем настоящие данные
+      hideBanner();
+    } finally { busy = false; }
+  }
+  function setBad() {
+    if (st !== 'bad') { st = 'bad'; hadBad = true; showBanner(); }
+  }
+
+  // --- скачки часов ---
+  function checkJump() {
+    const now = Date.now(), mono = performance.now();
+    const drift = (now - lastWall) - (mono - lastMono);
+    lastWall = now; lastMono = mono;
+    if (Math.abs(drift) > JUMP && st !== 'bad') { st = 'checking'; verify(); return true; }
+    return false;
+  }
+  setInterval(() => { checkJump(); }, 1000);
+  ['visibilitychange', 'focus', 'pageshow', 'online'].forEach(ev => window.addEventListener(ev, () => { checkJump(); if (st !== 'ok') verify(); }, true));
+  // пока время неверное — проверяем почаще, чтобы быстро вернуться в норму
+  setInterval(() => { if (st === 'bad' || st === 'offline') verify(); }, 5000);
+  setInterval(() => { if (st === 'ok') verify(); }, 5 * 60 * 1000);
+  // сервер не ответил за 4 секунды после запуска: не держим игрока в режиме проверки
+  setTimeout(() => { if (st === 'checking' && !busy) st = 'offline'; }, 4500);
+  verify();
+
+  // --- запрет сохранения ---
+  // Блокируем любую запись в localStorage, пока время не проверено или неверное: так накрученные монеты
+  // не попадают в сохранение (в том числе то, которое игра делает сама при запуске).
+  try {
+    const proto = Storage.prototype, oSet = proto.setItem, oRem = proto.removeItem, oClr = proto.clear;
+    const isLocal = o => { try { return o === window.localStorage; } catch (e) { return false; } };
+    // служебные ключи (id устройства, версия на сервере) на монеты не влияют, их писать можно всегда
+    const SAFE = /^lowkie_(cloud_(device|meta|dirty)|bank_mode_)/;
+    proto.setItem = function (k, v) { if (isLocal(this) && !SAFE.test(String(k))) { checkJump(); if (blocked()) return; } return oSet.call(this, k, v); };
+    proto.removeItem = function (k) { if (isLocal(this) && !SAFE.test(String(k))) { checkJump(); if (blocked()) return; } return oRem.call(this, k); };
+    proto.clear = function () { if (isLocal(this) && blocked()) return; return oClr.call(this); };
+  } catch (e) {}
+
+  // --- баннер и блокировка действий ---
+  function showBanner() {
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'clockBanner';
+      banner.innerHTML = '<b>⏰ время на устройстве неверное</b><span>режим просмотра: ничего нельзя купить, сыграть или натапать, прогресс не сохраняется. Включи автоматическое время в настройках телефона, и монеты вернутся к настоящим.</span>';
+      document.body.appendChild(banner);
+    }
+    banner.style.display = 'flex';
+    document.body.classList.add('clock-lock');
+  }
+  function hideBanner() { if (banner) banner.style.display = 'none'; document.body.classList.remove('clock-lock'); }
+
+  const ALLOW = '#clockBanner, #tab-mining, #tab-achievements, #tab-little, #tab-friends, .subtabs button, [class*="close"], #openNewsBtn, #closeNews';
+  function guard(e) {
+    if (st !== 'bad') return;
+    const t = e.target;
+    if (t && t.closest && t.closest(ALLOW)) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+  }
+  ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click', 'dblclick', 'contextmenu'].forEach(ev =>
+    document.addEventListener(ev, guard, { capture: true, passive: false }));
+  document.addEventListener('keydown', e => { if (st === 'bad' && !(e.target && e.target.closest && e.target.closest(ALLOW))) { e.stopImmediatePropagation(); } }, true);
+
+  const css = document.createElement('style');
+  css.textContent = '#clockBanner{position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:2147483600;display:none;flex-direction:column;gap:3px;padding:10px 14px;border-radius:12px;background:rgba(190,30,60,.96);color:#fff;font-size:12px;line-height:1.35;box-shadow:0 6px 22px rgba(0,0,0,.45);pointer-events:auto}#clockBanner b{font-size:13px}body.clock-lock #tapArea,body.clock-lock button:not(#clockBanner *){opacity:.85}';
+  document.head.appendChild(css);
+})();
+
     const STORAGE_KEY = 'lowkie_clicker_v2';
     const GAME_KEY = 'lowkie_little_last';
     const MINI_GAME_KEY = 'lowkie_mini_game';

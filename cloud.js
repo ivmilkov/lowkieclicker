@@ -179,7 +179,7 @@
     const res = await fetch(API, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(Object.assign({ initData, deviceId }, payload)),
+      body: JSON.stringify(Object.assign({ initData, deviceId, ct: Date.now() }, payload)),
       keepalive: !!keepalive
     });
     let data = null;
@@ -269,6 +269,7 @@
   }
 
   async function push(keepalive) {
+    if (window.LowkieClock && window.LowkieClock.blocked()) return; // время на устройстве неверное: ничего не отправляем
     if (!ready || inflight || adopting || !dirty || (bankBusy && !keepalive)) return;
     inflight = true;
     dirty = false; // если за время отправки игрок ещё потапает, save() вернёт true
