@@ -66,7 +66,7 @@ function ensureDiamonds(st) {
 
 // возвращает строку с кодом ошибки или null, если всё применено
 function applyAdminAction(st, act, value) {
-  const intActs = ['setCoins', 'addCoins', 'burnCoins', 'setDiamonds', 'addDiamonds', 'setClickBonus', 'addClickBonus'];
+  const intActs = ['setCoins', 'addCoins', 'burnCoins', 'setDiamonds', 'addDiamonds', 'burnDiamonds', 'setClickBonus', 'addClickBonus'];
   let n = 0;
   if (intActs.includes(act)) {
     n = Math.trunc(Number(value));
@@ -83,6 +83,9 @@ function applyAdminAction(st, act, value) {
       st.total = Math.max(0, coins() - n); return null;
     case 'setDiamonds': ensureDiamonds(st); st.diamonds.total = Math.max(0, n); return null;
     case 'addDiamonds': ensureDiamonds(st); st.diamonds.total = Math.min(MAX_VALUE, Math.max(0, dia() + n)); return null;
+    case 'burnDiamonds':
+      if (n <= 0) return 'bad_value';
+      ensureDiamonds(st); st.diamonds.total = Math.max(0, dia() - n); return null;
     case 'setClickBonus': st.bonus = n; return null;
     case 'addClickBonus': st.bonus = Math.max(-MAX_VALUE, Math.min(MAX_VALUE, (Number(st.bonus) || 0) + n)); return null;
     case 'maxBoost':

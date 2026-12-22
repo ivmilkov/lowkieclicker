@@ -438,7 +438,7 @@
         </div>
 
         <div class="row">
-          <h3>сжечь монеты (сжигаловка)</h3>
+          <h3>сжечь монеты</h3>
           <input type="number" id="burnAmount" placeholder="сколько сжечь (целое число)"><br>
           <button onclick="burn()">сжечь</button>
         </div>
@@ -448,6 +448,12 @@
           <input type="number" id="diamonds" placeholder="число алмазов"><br>
           <button onclick="op('setDiamonds', val('diamonds'))">установить баланс</button>
           <button onclick="op('addDiamonds', val('diamonds'))">добавить к балансу</button>
+        </div>
+
+        <div class="row">
+          <h3>сжечь алмазы</h3>
+          <input type="number" id="burnDiaAmount" placeholder="сколько сжечь (целое число)"><br>
+          <button onclick="burnDiamonds()">сжечь</button>
         </div>
 
         <div class="row">
@@ -821,6 +827,15 @@
       if (p.total <= 0) return alert('баланс уже равен 0');
       if (!confirm(`сжечь ${fmt(amount)} монет у «${pname(p)}»? Это необратимо.`)) return;
       op('burnCoins', amount);
+    }
+    function burnDiamonds() {
+      const p = sel();
+      if (!p) return alert('выбери игрока');
+      const amount = Math.floor(Number(val('burnDiaAmount')));
+      if (!amount || amount <= 0) return alert('введите число больше нуля');
+      if (!(Number(p.diamonds) > 0)) return alert('баланс уже равен 0');
+      if (!confirm(`сжечь ${fmt(amount)} алм. у «${pname(p)}»? Это необратимо.`)) return;
+      op('burnDiamonds', amount);
     }
 
     function setNick() {
