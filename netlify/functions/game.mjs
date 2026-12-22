@@ -649,8 +649,16 @@ export default async (req) => {
     return json({ error: 'bad_json' }, 400);
   }
 
+  // сверка часов для защиты от подмены времени на устройстве (без авторизации, ничего не раскрывает)
+  if (body.action === 'time') return json({ now: Date.now() });
+
   const user = verifyInitData(body.initData, botToken);
   if (!user) return json({ error: 'unauthorized' }, 401);
+
+  // сохранение с устройства, у которого часы сильно расходятся с серверным временем, не принимаем
+  if (body.action === 'save' && typeof body.ct === 'number' && Math.abs(Date.now() - body.ct) > 5 * 60 * 1000) {
+    return json({ error: 'clock', now: Date.now() }, 400);
+  }
 
   // проверка прав админа (по подписанному Telegram id, подделать нельзя)
   if (body.action === 'whoami') {
