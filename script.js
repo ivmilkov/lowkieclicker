@@ -15,7 +15,7 @@
   // ok — время сверено и верное; checking — идёт проверка (сохранять нельзя); bad — время неверное;
   // offline — сервер недоступен, проверить нельзя (играть можно)
   let st = 'checking';
-  let hadBad = false, busy = false, startedAt = Date.now();
+  let hadBad = false, busy = false, jumpPending = false, startedAt = Date.now();
   let lastWall = Date.now(), lastMono = performance.now();
   let banner = null;
 
@@ -39,11 +39,12 @@
     if (busy) return; busy = true;
     try {
       const skew = await serverNow();
-      if (skew === null) { // сервера нет: если часы только что скакнули, остаёмся осторожными ещё чуть-чуть, иначе играем как обычно
-        if (st === 'checking' || st === 'offline') st = 'offline';
-        else if (st === 'bad') st = 'bad';
+      if (skew === null) { // сервер недоступен
+        if (jumpPending) setBad();           // часы только что скакнули, а проверить нечем (режим полёта): считаем время неверным, пока не появится сеть
+        else if (st === 'checking' || st === 'offline') st = 'offline'; // обычный запуск без связи: играть можно
         return;
       }
+      jumpPending = false;
       if (Math.abs(skew) > LIMIT) { setBad(); return; }
       const was = st;
       st = 'ok'; lastWall = Date.now(); lastMono = performance.now();
@@ -60,7 +61,7 @@
     const now = Date.now(), mono = performance.now();
     const drift = (now - lastWall) - (mono - lastMono);
     lastWall = now; lastMono = mono;
-    if (Math.abs(drift) > JUMP && st !== 'bad') { st = 'checking'; verify(); return true; }
+    if (Math.abs(drift) > JUMP && st !== 'bad') { jumpPending = true; st = 'checking'; verify(); return true; }
     return false;
   }
   setInterval(() => { checkJump(); }, 1000);
