@@ -314,21 +314,6 @@
     }
   }
 
-  // Разовая уборка «операций из будущего» (остаются, если крутили дату на устройстве).
-  // Запускается только когда время сверено с сервером; если таких записей нет, ничего не делает.
-  async function cleanFuture() {
-    const t = await api({ action: 'time' });
-    const now = t && t.ok && t.data && Number(t.data.now);
-    if (!now || Math.abs(now - Date.now()) > 300000) return;
-    const lim = now + 86400000;
-    const num=s=>parseFloat(String(s).replace(/[\s\u00a0\u202f]/g,'').replace(',','.'))||0;
-    const parse=a=>{const s=String(a||''),r={c:0,d:0};let m=/(\d[\d\s\u00a0\u202f]*(?:,\d+)?)\s*монет/.exec(s);if(m)r.c=num(m[1]);m=/(\d[\d\s\u00a0\u202f]*(?:,\d+)?)\s*алм/.exec(s);if(m)r.d=num(m[1]);return r;};
-    const keep=[],bad=[];(state.history||[]).forEach(h=>((h&&h.date>lim)?bad:keep).push(h));let dc=0,dd=0,sc=0,sd=0;bad.forEach(h=>{const p=parse(h.amount),k=h.type==='income'?-1:h.type==='spend'?1:0;dc+=k*p.c;dd+=k*p.d;if(/^Новый год: Дед Мороз/.test(h.title||'')&&h.type==='income'){sc+=p.c;sd+=p.d;}});if(!bad.length)return;state.history=keep;state.total=Math.max(0,state.total+dc);if(state.diamonds)state.diamonds.total=Math.max(0,Number(state.diamonds.total||0)+dd);const fx=o=>{if(o)['lastTs','lastDropTs','lastGrowTs','plantedTs','lastClaimTs','startTs','lastEnergyRegen','lastTapTs'].forEach(k=>{if(o[k]>lim)o[k]=now;});};[state,state.passive,state.diamonds,state.santa,state.stockExchange].forEach(fx);if(state.santa){state.santa.totalCoins=Math.max(0,(state.santa.totalCoins||0)-sc);state.santa.totalDiamonds=Math.max(0,(state.santa.totalDiamonds||0)-sd);if(Array.isArray(state.santa.log))state.santa.log=state.santa.log.filter(l=>!(l&&l.ts>lim));}['lowkie_wheel_last','lowkie_little_last','lowkie_mini_game','lowkie_wheel_spin','lowkie_guess_cd'].forEach(k=>{const v=localStorage.getItem(k);if(v&&(v.match(/\d{13}/g)||[]).some(x=>Number(x)>lim))localStorage.removeItem(k);});const d=new Date(now),today=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');const w=state.wrap;if(w){if(w.daily)Object.keys(w.daily).forEach(k=>{if(k>today)delete w.daily[k];});if(Array.isArray(w.days))w.days=w.days.filter(k=>k<=today);if(w.daily&&w.daily[today]){w.daily[today].c=Math.floor(state.total);w.daily[today].d=Math.floor(Number(state.diamonds&&state.diamonds.total)||0);}const pc=Math.max(state.total,...Object.values(w.daily||{}).map(e=>e&&e.c||0)),pd=Math.max(Number(state.diamonds&&state.diamonds.total)||0,...Object.values(w.daily||{}).map(e=>e&&e.d||0));if(w.peakCoins>pc)w.peakCoins=pc;if(w.peakDia>pd)w.peakDia=pd;if(w.sess&&w.sess.day>today)w.sess={len:0,day:''};}
-    save();
-    try { updateUI(); } catch (e) {}
-    try { alert('Убрали записи из будущего: ' + bad.length + '. Баланс исправлен.'); } catch (e) {}
-  }
-
   async function init() {
     const localTotal = Number(state.total) || 0;
     // если на устройстве уже есть прогресс (играл до обновления) — это не новый игрок, реферальный бонус ему не положен
@@ -369,7 +354,6 @@
     }
 
     ready = true;
-    try { await cleanFuture(); } catch (e) { console.warn('[cloud] clean', e); }
     trimHistory(); flushHistory();
     if (!state.nickOverride && state.nickname !== nick) {
       state.nickname = nick;
