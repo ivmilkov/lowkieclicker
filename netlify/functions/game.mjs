@@ -636,6 +636,18 @@ async function rqSetStatus(bs, rq, status) {
   }
 }
 
+// самая поздняя отметка времени в сохранении: если она в будущем, на устройстве крутили дату
+function latestStamp(st) {
+  let m = 0;
+  const add = v => { v = Number(v); if (Number.isFinite(v) && v > m) m = v; };
+  if (!st || typeof st !== 'object') return 0;
+  add(st.passive && st.passive.lastTs);
+  add(st.diamonds && st.diamonds.lastTs);
+  add(st.santa && st.santa.lastDropTs);
+  if (Array.isArray(st.history)) for (const h of st.history) add(h && h.date);
+  return m;
+}
+
 export default async (req) => {
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
 
@@ -1283,6 +1295,12 @@ export default async (req) => {
     // другое устройство уже записало более новую версию
     if (current && baseRev !== curRev) {
       return json({ error: 'conflict', record: publicRecord(current) }, 409);
+    }
+
+    // операции «из будущего» не принимаем: игра возьмёт последнюю честную версию с сервера.
+    // Если такие отметки уже есть в сохранении на сервере (старая подкрутка), играть не мешаем, но дальше них не пускаем
+    if (current && current.state && latestStamp(st) > Math.max(Date.now() + 10 * 60 * 1000, latestStamp(current.state))) {
+      return json({ error: 'future', record: publicRecord(current) }, 400);
     }
 
     const extra = {};
