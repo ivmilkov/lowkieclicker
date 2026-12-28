@@ -15,6 +15,7 @@
   // ok — время сверено и верное; checking — идёт проверка (сохранять нельзя); bad — время неверное;
   // offline — сервер недоступен, проверить нельзя (играть можно)
   let st = 'checking';
+  let tainted = false; // часы переводили назад: на экране могут остаться монеты «из будущего»
   let hadBad = false, busy = false, jumpPending = false, startedAt = Date.now();
   let lastWall = Date.now(), lastMono = performance.now();
   let banner = null;
@@ -46,9 +47,13 @@
       }
       jumpPending = false;
       if (Math.abs(skew) > LIMIT) { setBad(); return; }
-      const was = st;
+      if (st === 'bad' || hadBad || tainted) {
+        // время вернули: показываем настоящие данные. Запрет сохранения НЕ снимаем до самой перезагрузки,
+        // иначе при закрытии страницы накрученные монеты успеют уйти на сервер
+        st = 'bad'; hadBad = true;
+        location.reload(); return;
+      }
       st = 'ok'; lastWall = Date.now(); lastMono = performance.now();
-      if (was === 'bad' || hadBad) { location.reload(); return; } // время вернули: показываем настоящие данные
       hideBanner();
     } finally { busy = false; }
   }
@@ -61,6 +66,7 @@
     const now = Date.now(), mono = performance.now();
     const drift = (now - lastWall) - (mono - lastMono);
     lastWall = now; lastMono = mono;
+    if (drift < -60000) tainted = true;
     if (Math.abs(drift) > JUMP && st !== 'bad') { jumpPending = true; st = 'checking'; verify(); return true; }
     return false;
   }

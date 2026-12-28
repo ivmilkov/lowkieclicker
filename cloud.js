@@ -206,6 +206,7 @@
     origSave();
   }
   async function flushHistory() {
+    if (window.LowkieClock && window.LowkieClock.blocked()) return;
     if (!ready || histFlushing || adopting || !histOut.length) return;
     histFlushing = true;
     try {
@@ -236,6 +237,9 @@
 
   // применить серверную версию: пишем в localStorage и перезагружаем страницу
   function adopt(record) {
+    // время ещё не проверено или неверное: запись на устройство запрещена, подождём
+    if (window.LowkieClock && window.LowkieClock.blocked()) { setTimeout(() => adopt(record), 500); return; }
+    if (adopting) return;
     adopting = true;
     ready = false;
     const st = Object.assign({}, record.state);
@@ -245,7 +249,8 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
       const extra = record.extra || {};
       EXTRA_KEYS.forEach(k => {
-        const local = Number(localStorage.getItem(k)) || 0;
+        let local = Number(localStorage.getItem(k)) || 0;
+        if (local > Date.now() + 600000) { local = 0; localStorage.removeItem(k); } // отметка «из будущего»
         const best = Math.max(local, Number(extra[k]) || 0);
         if (best > 0) localStorage.setItem(k, String(best));
       });
@@ -253,6 +258,7 @@
       localStorage.removeItem(SPEND_KEY); // состояние заменено серверным — покупки, которых в нём нет, не засчитываем
     } catch (e) { console.error('[cloud] adopt failed', e); }
     outbox = [];
+    histOut = histOut.filter(x => !(x && x.date > Date.now() + 600000)); saveHistOut();
     writeMeta({ uid, rev: record.rev });
     location.reload();
   }
@@ -278,6 +284,8 @@
       const p = buildPayload();
       const spends = outbox.slice(0, 50);
       const r = await api({ action: 'save', baseRev: meta.rev, state: p.state, extra: p.extra, spends }, keepalive);
+      // в сохранении операции «из будущего» (крутили дату): сервер такое не принял, берём его версию
+      if (r.data && r.data.error === 'future' && r.data.record) { adopt(r.data.record); return; }
       if (r.status === 409 && r.data && r.data.record) {
         const rec = r.data.record;
         if (missedRefBonus(rec)) { adoptRefBonus(rec); return; }
