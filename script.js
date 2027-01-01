@@ -148,7 +148,7 @@
         price: 5000000,
         src: 'images/sorie.jpg'
       },
-      // новогодний скин: продаётся с 20 декабря до конца ивента (3 января); купленный остаётся у игрока насовсем
+      // новогодний скин: продаётся с 20 декабря до конца ивента (3 января); после ивента пропадает у всех
       santa: {
         id: 'santa',
         name: 'дед мороз',
@@ -576,6 +576,7 @@
             if(!('equipped' in state.skins)) state.skins.equipped = null;
             // убранный скин (например, хэллоуинская тыква) больше не считается надетым
             if(state.skins.equipped && !SKINS[state.skins.equipped]) state.skins.equipped = null;
+            dropExpiredSkin();
           } else {
             state.skins = { owned:{}, equipped: null };
           }
@@ -1500,25 +1501,37 @@
     const currentSkinNameEl = document.getElementById('currentSkinName');
     const resetSkinBtn = document.getElementById('resetSkin');
 
+    // сезонный скин после конца ивента снимается сам
+    function dropExpiredSkin(){
+      const s = state.skins && SKINS[state.skins.equipped];
+      if(s && s.until && Date.now() > s.until) state.skins.equipped = null;
+    }
+
     function getSkinSrc(){
+      dropExpiredSkin();
       const eq = state.skins && state.skins.equipped;
       if(eq && SKINS[eq]) return SKINS[eq].src;
       return defaultImgSrc;
     }
 
     function refreshSkinsUI(){
+      dropExpiredSkin();
       Object.keys(SKINS).forEach(id=>{
         const btn = document.getElementById('action-'+id);
         if(!btn) return;
         const owned = !!(state.skins && state.skins.owned && state.skins.owned[id]);
         const equipped = state.skins && state.skins.equipped === id;
-        // сезонный скин: до начала и после конца продажи виден только тем, кто его купил
+        // сезонный скин: виден и работает только во время ивента
         if(SKINS[id].from){
           const nowT = Date.now();
           const onSale = nowT >= SKINS[id].from && nowT <= SKINS[id].until;
           const card = btn.closest('.upgrade-card');
-          if(card) card.style.display = (owned || onSale) ? '' : 'none';
-          if(!owned && !onSale){ btn.disabled = true; return; }
+          if(card){
+            card.style.display = onSale ? '' : 'none';
+            const pic = card.querySelector('img[data-src]');
+            if(onSale && pic){ pic.src = pic.dataset.src; pic.removeAttribute('data-src'); }
+          }
+          if(!onSale){ btn.disabled = true; return; }
         }
         if(owned){
           if(equipped){
