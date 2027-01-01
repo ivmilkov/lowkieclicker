@@ -174,13 +174,8 @@
 .wr-skins figcaption{font-size:11px;font-weight:800}
 
 /* спойлер в новостях (как в Telegram): текст скрыт мерцающей «пылью», пока не нажмёшь */
-.spoiler{
-  position:relative;display:inline;cursor:pointer;border-radius:4px;
-  color:transparent;text-shadow:none;user-select:none;-webkit-user-select:none;
-  background-color:rgba(150,175,215,.18);
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.6' numOctaves='1' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .85  0 0 0 0 .92  0 0 0 0 1  0 0 0 9 -5.2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size:120px 120px;
-  -webkit-box-decoration-break:clone;box-decoration-break:clone;
-  transition:color .25s;
-}
-.spoiler.open{color:inherit;background:none;animation:none;user-select:auto;-webkit-user-select:auto}
+/* слайд Деда Мороза */
+.wr-stage[data-th=ny]{--g1:#0b3d91;--g2:#8fd8ff}
+.wr-santa{width:220px;height:200px;filter:drop-shadow(0 8px 26px rgba(0,0,0,.35))}
+.wr-santa svg{width:100%;height:100%}
+.wr-slide .wr-santa.r2{animation-name:wrPop;animation-duration:.9s}

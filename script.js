@@ -864,7 +864,7 @@
 
     // показ что приходят монеты при тапе
     function showPop(x,y,amount){
-      // скин «дед мороз»: вместо цифры из картинки разлетаются маленькие подарки (santa.js)
+      // скин «дед мороз»: вместо цифры из картинки разлетаются маленькие подарки
       if(state.skins && state.skins.equipped === 'santa' && window.SantaFx){ window.SantaFx.gifts(x, y); return; }
       const el = document.createElement('div');
       el.className='coin-pop';
@@ -3228,3 +3228,137 @@ if (customAlertOkBtn) {
     customAlertModal.classList.remove('open');
   });
 }
+
+// ===== СТАТИСТИКА ДЛЯ «ИТОГОВ ГОДА» =====
+// Копит максимумы, тапы, дни и рекорды лудки в state.wrap. Работает и без wrapped.js (нужна для итогов 2027).
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const dayKey = ts => { const d = new Date(ts); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  // ---------- то, что копится в state.wrap ----------
+  function W() {
+    if (typeof state === 'undefined') return null;
+    let w = state.wrap;
+    if (!w || typeof w !== 'object') w = state.wrap = {};
+    if (!Array.isArray(w.days)) w.days = [];
+    if (!Array.isArray(w.overtakes)) w.overtakes = [];
+    ['peakCoins', 'peakDia', 'taps', 'bestRank'].forEach(k => { w[k] = Number(w[k]) || 0; });
+    if (!w.daily || typeof w.daily !== 'object' || Array.isArray(w.daily)) w.daily = {}; // по дням: c — макс. монет, d — макс. алмазов, t — тапов (для итогов следующих лет)
+    if (!w.sess || typeof w.sess !== 'object' || Array.isArray(w.sess)) w.sess = { len: 0, day: '' }; // самая длинная игра подряд (мс) и дата
+    if (!w.cas || typeof w.cas !== 'object' || Array.isArray(w.cas)) w.cas = {};   // лудка: cas.c / cas.d = { win:[сумма, ts, игра], lose:[сумма, ts, игра] }
+    if (!w.first) w.first = Date.now();
+    return w;
+  }
+  function dayEntry(w, k) { let e = w.daily[k]; if (!e) e = w.daily[k] = { c: 0, d: 0, t: 0, h: 0 }; return e; } // h — маска часов суток, в которые заходил
+  function pruneDaily(w) { // храним не больше ~800 дней (около 2 лет)
+    const ks = Object.keys(w.daily); if (ks.length <= 800) return;
+    ks.sort().slice(0, ks.length - 800).forEach(k => { delete w.daily[k]; });
+  }
+  // сессия = непрерывная игра: пауза больше 5 минут её обрывает. Считаем в памяти, лишних записей нет
+  let sessStart = 0, sessLast = 0;
+  function activity() {
+    const w = W(); if (!w) return; const now = Date.now();
+    if (!sessStart || now - sessLast > 5 * 60000) sessStart = now;
+    sessLast = now;
+    const len = now - sessStart;
+    if (len > (w.sess.len || 0)) { w.sess.len = len; w.sess.day = dayKey(now); }
+  }
+  let lastSaveAt = 0;
+  function track() {
+    try {
+      const w = W(); if (!w) return;
+      let ch = false;
+      const coins = Math.floor(Number(state.total) || 0);
+      const dia = Math.floor(Number(state.diamonds && state.diamonds.total) || 0);
+      if (coins > w.peakCoins) { w.peakCoins = coins; ch = true; }
+      if (dia > w.peakDia) { w.peakDia = dia; ch = true; }
+      const k = dayKey(Date.now());
+      const de = dayEntry(w, k);
+      if (coins > de.c) { de.c = coins; ch = true; }
+      if (dia > de.d) { de.d = dia; ch = true; }
+      { const bit = 1 << new Date().getHours(); if (!((de.h || 0) & bit)) { de.h = (de.h || 0) | bit; ch = true; } }
+      pruneDaily(w);
+      if (w.days[w.days.length - 1] !== k && !w.days.includes(k)) { w.days.push(k); if (w.days.length > 800) w.days.shift(); ch = true; }
+      if (!w.hw) { // сохраняем хэллоуинскую тыкву в итоги, чтобы она не потерялась и синхронизировалась с Telegram
+        let pk = state.pumpkin;
+        try { if (!pk) { const raw = localStorage.getItem('lowkie_pumpkin_v1'); if (raw) pk = JSON.parse(raw); } } catch (e) {}
+        if (pk && typeof pk === 'object' && (pk.planted || pk.stage || pk.totalCoins)) { w.hw = { stage: Number(pk.stage) || 0, totalCoins: Number(pk.totalCoins) || 0, totalDiamonds: Number(pk.totalDiamonds) || 0, upg: pk.upg && typeof pk.upg === 'object' ? pk.upg : {} }; ch = true; }
+      }
+      if (w.tapsDirty) { w.tapsDirty = false; ch = true; }
+      if (ch && Date.now() - lastSaveAt > 4000) { lastSaveAt = Date.now(); save(); }
+    } catch (e) {}
+  }
+  setInterval(track, 3000);
+  setTimeout(track, 800);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { lastSaveAt = 0; track(); } });
+  document.addEventListener('pointerdown', activity, { passive: true, capture: true });
+  const tapEl = $('tapArea');
+  if (tapEl) tapEl.addEventListener('pointerdown', () => { const w = W(); if (w) { w.taps++; dayEntry(w, dayKey(Date.now())).t++; w.tapsDirty = true; } }, { passive: true });
+
+  // обгоны: сравниваем таблицу лидеров с прошлым снимком
+  window.LowkieWrap = {
+    // вызывается из casino.js после каждого раунда: запоминаем крупнейший выигрыш и проигрыш
+    casino(cur, net, game) {
+      try {
+        const w = W(); if (!w || !Number.isFinite(net) || net === 0) return;
+        const key = cur === 'diamonds' ? 'd' : 'c';
+        const c = w.cas[key] || (w.cas[key] = {});
+        const name = String(game || '').slice(0, 20);
+        if (net > 0 && (!c.win || net > c.win[0])) c.win = [net, Date.now(), name];
+        if (net < 0 && (!c.lose || -net > c.lose[0])) c.lose = [-net, Date.now(), name];
+      } catch (e) {}
+    },
+    onLeaders(list) {
+      try {
+        const w = W(); if (!w || !Array.isArray(list)) return;
+        const meIdx = list.findIndex(p => p && p.isMe);
+        if (meIdx < 0) return;
+        const rank = meIdx + 1;
+        if (!w.bestRank || rank < w.bestRank) w.bestRank = rank;
+        const prev = w.snap && Array.isArray(w.snap.above) ? w.snap.above : [];
+        const below = new Set(list.slice(meIdx + 1).map(p => p.name));
+        prev.forEach(n => {
+          if (below.has(n) && !w.overtakes.some(o => o.n === n)) w.overtakes.push({ n: String(n).slice(0, 40), t: Date.now() });
+        });
+        if (w.overtakes.length > 60) w.overtakes = w.overtakes.slice(-60);
+        w.snap = { rank, above: list.slice(0, meIdx).map(p => p.name), t: Date.now() };
+        w.lastRank = rank;
+        save();
+      } catch (e) {}
+    }
+  };
+  function pollLeaders() { try { if (!document.hidden && window.LowkieLeaders) window.LowkieLeaders.fetch(); } catch (e) {} }
+  setTimeout(pollLeaders, 6000);
+  setInterval(pollLeaders, 8 * 60 * 1000);
+
+  window.LowkieStats = { W: W, track: track };
+})();
+
+// ===== СКИН «ДЕД МОРОЗ»: маленькие подарки при тапе =====
+(function () {
+  'use strict';
+  const GIFT_COLORS = [['#d6231a', '#ffd35a'], ['#1f8f4e', '#ffffff'], ['#2f6bd6', '#ffe27a'], ['#c04bd6', '#fff1a8'], ['#ffb02e', '#d6231a'], ['#e8f4ff', '#d6231a']];
+  let giftCount = 0;
+  function gifts(x, y) {
+    if (giftCount > 70) return; // быстрые тапы несколькими пальцами не должны забивать страницу
+    for (let i = 0; i < 5; i++) {
+      const el = document.createElement('div');
+      el.className = 'gift-fx';
+      const c = GIFT_COLORS[Math.floor(Math.random() * GIFT_COLORS.length)];
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.5;
+      const dist = 40 + Math.random() * 60;
+      el.style.left = x + 'px';
+      el.style.top = y + 'px';
+      el.style.setProperty('--s', (8 + Math.random() * 7).toFixed(1) + 'px');
+      el.style.setProperty('--c', c[0]);
+      el.style.setProperty('--r', c[1]);
+      el.style.setProperty('--dx', (Math.cos(a) * dist).toFixed(1) + 'px');
+      el.style.setProperty('--dy', (Math.sin(a) * dist - 12).toFixed(1) + 'px');
+      el.style.setProperty('--rot', (Math.random() * 360 - 180).toFixed(0) + 'deg');
+      document.body.appendChild(el);
+      giftCount++;
+      setTimeout(() => { el.remove(); giftCount--; }, 900);
+    }
+  }
+  window.SantaFx = { gifts: gifts };
+})();

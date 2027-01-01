@@ -19,101 +19,138 @@
   const dateWords = ts => { const d = new Date(ts); return d.getDate() + ' ' + MONTHS[d.getMonth()]; };
   function plural(n, a, b, c) { n = Math.abs(n) % 100; const m = n % 10; if (n > 10 && n < 20) return c; if (m > 1 && m < 5) return b; if (m === 1) return a; return c; }
 
-  // ---------- то, что копится в state.wrap ----------
-  function W() {
-    if (typeof state === 'undefined') return null;
-    let w = state.wrap;
-    if (!w || typeof w !== 'object') w = state.wrap = {};
-    if (!Array.isArray(w.days)) w.days = [];
-    if (!Array.isArray(w.overtakes)) w.overtakes = [];
-    ['peakCoins', 'peakDia', 'taps', 'bestRank'].forEach(k => { w[k] = Number(w[k]) || 0; });
-    if (!w.daily || typeof w.daily !== 'object' || Array.isArray(w.daily)) w.daily = {}; // по дням: c — макс. монет, d — макс. алмазов, t — тапов (для итогов следующих лет)
-    if (!w.sess || typeof w.sess !== 'object' || Array.isArray(w.sess)) w.sess = { len: 0, day: '' }; // самая длинная игра подряд (мс) и дата
-    if (!w.cas || typeof w.cas !== 'object' || Array.isArray(w.cas)) w.cas = {};   // лудка: cas.c / cas.d = { win:[сумма, ts, игра], lose:[сумма, ts, игра] }
-    if (!w.first) w.first = Date.now();
-    return w;
-  }
-  function dayEntry(w, k) { let e = w.daily[k]; if (!e) e = w.daily[k] = { c: 0, d: 0, t: 0, h: 0 }; return e; } // h — маска часов суток, в которые заходил
-  function pruneDaily(w) { // храним не больше ~800 дней (около 2 лет)
-    const ks = Object.keys(w.daily); if (ks.length <= 800) return;
-    ks.sort().slice(0, ks.length - 800).forEach(k => { delete w.daily[k]; });
-  }
-  // сессия = непрерывная игра: пауза больше 5 минут её обрывает. Считаем в памяти, лишних записей нет
-  let sessStart = 0, sessLast = 0;
-  function activity() {
-    const w = W(); if (!w) return; const now = Date.now();
-    if (!sessStart || now - sessLast > 5 * 60000) sessStart = now;
-    sessLast = now;
-    const len = now - sessStart;
-    if (len > (w.sess.len || 0)) { w.sess.len = len; w.sess.day = dayKey(now); }
-  }
-  let lastSaveAt = 0;
-  function track() {
-    try {
-      const w = W(); if (!w) return;
-      let ch = false;
-      const coins = Math.floor(Number(state.total) || 0);
-      const dia = Math.floor(Number(state.diamonds && state.diamonds.total) || 0);
-      if (coins > w.peakCoins) { w.peakCoins = coins; ch = true; }
-      if (dia > w.peakDia) { w.peakDia = dia; ch = true; }
-      const k = dayKey(Date.now());
-      const de = dayEntry(w, k);
-      if (coins > de.c) { de.c = coins; ch = true; }
-      if (dia > de.d) { de.d = dia; ch = true; }
-      { const bit = 1 << new Date().getHours(); if (!((de.h || 0) & bit)) { de.h = (de.h || 0) | bit; ch = true; } }
-      pruneDaily(w);
-      if (w.days[w.days.length - 1] !== k && !w.days.includes(k)) { w.days.push(k); if (w.days.length > 800) w.days.shift(); ch = true; }
-      if (!w.hw) { // сохраняем хэллоуинскую тыкву в итоги, чтобы она не потерялась и синхронизировалась с Telegram
-        let pk = state.pumpkin;
-        try { if (!pk) { const raw = localStorage.getItem('lowkie_pumpkin_v1'); if (raw) pk = JSON.parse(raw); } } catch (e) {}
-        if (pk && typeof pk === 'object' && (pk.planted || pk.stage || pk.totalCoins)) { w.hw = { stage: Number(pk.stage) || 0, totalCoins: Number(pk.totalCoins) || 0, totalDiamonds: Number(pk.totalDiamonds) || 0, upg: pk.upg && typeof pk.upg === 'object' ? pk.upg : {} }; ch = true; }
-      }
-      if (w.tapsDirty) { w.tapsDirty = false; ch = true; }
-      if (ch && Date.now() - lastSaveAt > 4000) { lastSaveAt = Date.now(); save(); }
-    } catch (e) {}
-  }
-  setInterval(track, 3000);
-  setTimeout(track, 800);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { lastSaveAt = 0; track(); } });
-  document.addEventListener('pointerdown', activity, { passive: true, capture: true });
-  const tapEl = $('tapArea');
-  if (tapEl) tapEl.addEventListener('pointerdown', () => { const w = W(); if (w) { w.taps++; dayEntry(w, dayKey(Date.now())).t++; w.tapsDirty = true; } }, { passive: true });
+  // ---------- то, что копится в state.wrap: сбор статистики живёт в script.js ----------
+  const W = () => (window.LowkieStats ? window.LowkieStats.W() : null);
+  const track = () => { if (window.LowkieStats) window.LowkieStats.track(); };
 
-  // обгоны: сравниваем таблицу лидеров с прошлым снимком
-  window.LowkieWrap = {
-    // вызывается из casino.js после каждого раунда: запоминаем крупнейший выигрыш и проигрыш
-    casino(cur, net, game) {
-      try {
-        const w = W(); if (!w || !Number.isFinite(net) || net === 0) return;
-        const key = cur === 'diamonds' ? 'd' : 'c';
-        const c = w.cas[key] || (w.cas[key] = {});
-        const name = String(game || '').slice(0, 20);
-        if (net > 0 && (!c.win || net > c.win[0])) c.win = [net, Date.now(), name];
-        if (net < 0 && (!c.lose || -net > c.lose[0])) c.lose = [-net, Date.now(), name];
-      } catch (e) {}
-    },
-    onLeaders(list) {
-      try {
-        const w = W(); if (!w || !Array.isArray(list)) return;
-        const meIdx = list.findIndex(p => p && p.isMe);
-        if (meIdx < 0) return;
-        const rank = meIdx + 1;
-        if (!w.bestRank || rank < w.bestRank) w.bestRank = rank;
-        const prev = w.snap && Array.isArray(w.snap.above) ? w.snap.above : [];
-        const below = new Set(list.slice(meIdx + 1).map(p => p.name));
-        prev.forEach(n => {
-          if (below.has(n) && !w.overtakes.some(o => o.n === n)) w.overtakes.push({ n: String(n).slice(0, 40), t: Date.now() });
-        });
-        if (w.overtakes.length > 60) w.overtakes = w.overtakes.slice(-60);
-        w.snap = { rank, above: list.slice(0, meIdx).map(p => p.name), t: Date.now() };
-        w.lastRank = rank;
-        save();
-      } catch (e) {}
+  // ---------- Дед Мороз для слайда (чтобы итоги работали без santa.js) ----------
+  const SANTA_STAGES = ['сугроб', 'малыш Морозко', 'подросший Морозко', 'юный волшебник', 'Морозко с мешком', 'молодой Мороз', 'Мороз с бородкой', 'Мороз и первый гном', 'Дед Мороз-подмастерье', 'пушистый Дед Мороз', 'Дед Мороз и олень', 'Дед Мороз-волшебник', 'Дед Мороз и два оленя', 'Дед Мороз и двое гномов', 'Дед Мороз и тройка оленей', 'сказочный Дед Мороз', 'Дед Мороз и Снегурочка', 'Дед Мороз с командой', 'новогодний богатырь', 'Мороз-силач', 'великий Дед Мороз', 'золотой Дед Мороз', 'Дед Мороз-гигант', 'Дед Мороз-босс'];
+  const MAX_STAGE = SANTA_STAGES.length - 1;
+  const SK = '#f6c9a0', SKS = '#c99468', RED = '#d6231a', REDS = '#8f1510', WH = '#fff', WHS = '#d8e6f2';
+  function figSanta(cx, by, s, st) {
+    let g = '<g transform="translate(' + cx + ' ' + by + ') scale(' + s.toFixed(3) + ')">';
+    if (st >= 8) {
+      g += '<line x1="44" y1="-4" x2="44" y2="-88" stroke="#c9a15a" stroke-width="3.5" stroke-linecap="round"/>'
+        + '<circle cx="44" cy="-92" r="6" fill="#bfeaff" stroke="#6fb6e8" stroke-width="2"/>'
+        + (st >= 11 ? '<path d="M44 -103 L44 -81 M33 -92 L55 -92" stroke="#e8f8ff" stroke-width="1.8" class="sg-tw"/>' : '');
     }
-  };
-  function pollLeaders() { try { if (!document.hidden && window.LowkieLeaders) window.LowkieLeaders.fetch(); } catch (e) {} }
-  setTimeout(pollLeaders, 6000);
-  setInterval(pollLeaders, 8 * 60 * 1000);
+    g += '<ellipse cx="-12" cy="-3" rx="11" ry="6" fill="#222"/><ellipse cx="12" cy="-3" rx="11" ry="6" fill="#222"/>'
+      + '<path d="M-30 -6 Q-34 -40 -24 -68 Q0 -78 24 -68 Q34 -40 30 -6 Z" fill="' + RED + '" stroke="' + REDS + '" stroke-width="2.5" stroke-linejoin="round"/>'
+      + '<rect x="-5" y="-66" width="10" height="56" rx="4" fill="' + WH + '"/>'
+      + '<rect x="-33" y="-12" width="66" height="9" rx="4.5" fill="' + WH + '" stroke="' + WHS + '" stroke-width="1"/>'
+      + '<rect x="-31" y="-38" width="62" height="8" fill="' + (st >= 21 ? '#d9a400' : '#262626') + '"/>'
+      + '<rect x="-6" y="-40" width="12" height="12" rx="2" fill="#ffd35a" stroke="#a67c00" stroke-width="1.5"/>';
+    // руки
+    const arm = m => {
+      const x = v => m * v;
+      return '<path d="M' + x(26) + ' -62 Q' + x(46) + ' -44 ' + x(40) + ' -26" stroke="' + REDS + '" stroke-width="13" fill="none" stroke-linecap="round"/>'
+        + '<path d="M' + x(26) + ' -62 Q' + x(46) + ' -44 ' + x(40) + ' -26" stroke="' + RED + '" stroke-width="9" fill="none" stroke-linecap="round"/>'
+        + '<circle cx="' + x(40) + '" cy="-24" r="5.5" fill="' + WH + '" stroke="' + WHS + '" stroke-width="1"/>';
+    };
+    g += arm(-1) + arm(1);
+    // голова
+    g += '<circle cx="0" cy="-82" r="15" fill="' + SK + '" stroke="' + SKS + '" stroke-width="1.5"/>';
+    const bl = st < 5 ? 6 : (st < 9 ? 14 : 24);
+    g += '<path d="M-15 -80 Q-17 ' + (-80 + bl) + ' 0 ' + (-76 + bl) + ' Q17 ' + (-80 + bl) + ' 15 -80 Q0 -70 -15 -80 Z" fill="' + WH + '" stroke="' + WHS + '" stroke-width="1.5"/>'
+      + '<path d="M-8 -79 Q0 -74 8 -79 Q4 -83 0 -80 Q-4 -83 -8 -79 Z" fill="' + WH + '" stroke="' + WHS + '"/>'
+      + '<circle cx="-5.5" cy="-86" r="1.7" fill="#222"/><circle cx="5.5" cy="-86" r="1.7" fill="#222"/><circle cx="0" cy="-82" r="3.2" fill="#e8998a"/>';
+    // шапка
+    g += '<path d="M-16 -91 Q-14 -122 14 -118 Q26 -116 22 -104 Q8 -108 16 -91 Z" fill="' + RED + '" stroke="' + REDS + '" stroke-width="2.2"/>'
+      + '<ellipse cx="0" cy="-91" rx="18" ry="6" fill="' + WH + '" stroke="' + WHS + '" stroke-width="1.5"/>'
+      + '<circle cx="22" cy="-104" r="5.5" fill="' + WH + '" stroke="' + WHS + '" stroke-width="1.3"/>';
+    if (st === MAX_STAGE) {
+      g += '<path d="M-14 -93 L-12 -108 L-6 -98 L0 -112 L6 -98 L12 -108 L14 -93 Z" fill="#bfeaff" stroke="#6fb6e8" stroke-width="2" stroke-linejoin="round"/>';
+    }
+    return g + '</g>';
+  }
+  function sackSVG(x, y, s, n) {
+    return '<g transform="translate(' + x + ' ' + y + ') scale(' + s.toFixed(3) + ')">'
+      + '<path d="M-16 0 Q-22 -26 -10 -38 L10 -38 Q22 -26 16 0 Z" fill="#a66a2e" stroke="#6b4118" stroke-width="2"/>'
+      + '<path d="M-10 -38 Q0 -45 10 -38" stroke="#d9b777" stroke-width="3" fill="none"/>'
+      + '<rect x="-8" y="-50" width="10" height="10" rx="1.5" fill="#2f6bd6" stroke="#1d4a99" stroke-width="1.2"/><rect x="-4" y="-50" width="2" height="10" fill="#ffd35a"/>'
+      + (n > 1 ? '<rect x="2" y="-48" width="9" height="9" rx="1.5" fill="#1f8f4e" stroke="#146b38" stroke-width="1.2"/><rect x="5.5" y="-48" width="2" height="9" fill="#fff"/>' : '')
+      + '</g>';
+  }
+  function reindeerSVG(x, y, s, nose) {
+    return '<g transform="translate(' + x + ' ' + y + ') scale(' + s.toFixed(3) + ')">'
+      + '<ellipse cx="0" cy="-22" rx="22" ry="12" fill="#8a5a2b" stroke="#5a3a18" stroke-width="2"/>'
+      + '<path d="M-14 -12 L-14 0 M-6 -12 L-6 0 M8 -12 L8 0 M16 -12 L16 0" stroke="#5a3a18" stroke-width="4" stroke-linecap="round"/>'
+      + '<path d="M14 -28 L26 -44" stroke="#8a5a2b" stroke-width="8" stroke-linecap="round"/>'
+      + '<circle cx="30" cy="-48" r="8" fill="#9b6a38" stroke="#5a3a18" stroke-width="2"/>'
+      + '<circle cx="36" cy="-46" r="3.2" fill="' + (nose ? '#ff3b30' : '#3a2412') + '"/><circle cx="28" cy="-51" r="1.5" fill="#111"/>'
+      + '<path d="M26 -55 L22 -68 M24 -62 L18 -64 M32 -55 L36 -68 M34 -62 L40 -64" stroke="#d9b777" stroke-width="2.4" stroke-linecap="round" fill="none"/>'
+      + '</g>';
+  }
+  function gnomeSVG(x, y, s, c) {
+    return '<g transform="translate(' + x + ' ' + y + ') scale(' + s.toFixed(3) + ')">'
+      + '<rect x="-9" y="-18" width="18" height="18" rx="5" fill="' + c + '" stroke="#000" stroke-opacity=".35" stroke-width="1.5"/>'
+      + '<circle cx="0" cy="-26" r="8" fill="' + SK + '"/>'
+      + '<path d="M-9 -28 L0 -52 L9 -28 Z" fill="' + c + '" stroke="#000" stroke-opacity=".35" stroke-width="1.5"/>'
+      + '<path d="M-8 -24 Q0 -10 8 -24 Z" fill="' + WH + '"/><circle cx="-3" cy="-28" r="1.2" fill="#222"/><circle cx="3" cy="-28" r="1.2" fill="#222"/>'
+      + '<circle cx="0" cy="-52" r="3" fill="' + WH + '"/></g>';
+  }
+  function snegSVG(x, y, s) {
+    return '<g transform="translate(' + x + ' ' + y + ') scale(' + s.toFixed(3) + ')">'
+      + '<path d="M-14 0 Q-18 -30 -9 -48 L9 -48 Q18 -30 14 0 Z" fill="#5aa8ff" stroke="#2c6fb5" stroke-width="2"/>'
+      + '<rect x="-16" y="-6" width="32" height="6" rx="3" fill="' + WH + '"/>'
+      + '<path d="M-10 -60 Q-14 -40 -9 -32 M10 -60 Q14 -40 9 -32" stroke="#c98a3a" stroke-width="5" fill="none" stroke-linecap="round"/>'
+      + '<circle cx="0" cy="-58" r="10" fill="' + SK + '" stroke="' + SKS + '" stroke-width="1"/>'
+      + '<path d="M-10 -64 L-7 -80 L-2 -69 L0 -82 L2 -69 L7 -80 L10 -64 Z" fill="#bfeaff" stroke="#6fb6e8" stroke-width="1.6" stroke-linejoin="round"/>'
+      + '<circle cx="-3.5" cy="-59" r="1.3" fill="#222"/><circle cx="3.5" cy="-59" r="1.3" fill="#222"/><path d="M-3 -54 Q0 -51 3 -54" stroke="#c0505a" stroke-width="1.2" fill="none"/></g>';
+  }
+  function getSantaSVG(stage) {
+    const defs = '<defs>'
+      + '<radialGradient id="sgGlow"><stop offset="0" stop-color="#bfeaff" stop-opacity=".55"/><stop offset="1" stop-color="#5aa8ff" stop-opacity="0"/></radialGradient>'
+      + '<radialGradient id="sgAura"><stop offset="0" stop-color="#ffd35a" stop-opacity=".6"/><stop offset="1" stop-color="#ffd35a" stop-opacity="0"/></radialGradient>'
+      + '</defs>';
+    const ground = '<ellipse cx="120" cy="198" rx="100" ry="12" fill="#000" opacity=".4"/>'
+      + '<path d="M10 200 Q40 184 80 192 T170 190 T236 198 L236 206 L10 206 Z" fill="#dff0ff" opacity=".9"/>';
+    const drift = '<path d="M40 200 Q70 150 120 150 Q170 150 200 200 Z" fill="#eaf5ff" stroke="#b9d8f2" stroke-width="2"/>'
+      + '<path d="M70 190 Q90 170 110 176" stroke="#cfe6f8" stroke-width="3" fill="none" stroke-linecap="round"/>';
+    const sparks = (n) => {
+      const pts = [[44, 70], [196, 56], [30, 130], [210, 120], [96, 36], [160, 40], [70, 100], [176, 96]].slice(0, n);
+      return pts.map((p, i) => '<path class="sg-tw" style="animation-delay:' + (i * 0.35) + 's" d="M' + p[0] + ' ' + (p[1] - 5) + ' L' + p[0] + ' ' + (p[1] + 5) + ' M' + (p[0] - 5) + ' ' + p[1] + ' L' + (p[0] + 5) + ' ' + p[1] + '" stroke="#e8f8ff" stroke-width="1.8" stroke-linecap="round"/>').join('');
+    };
+    let inner = '';
+    if (stage < 0) {
+      inner = drift + '<ellipse cx="120" cy="170" rx="28" ry="9" fill="none" stroke="#8fd8ff" stroke-width="2" stroke-dasharray="5 5" opacity=".7"/>' + sparks(3);
+    } else if (stage === 0) {
+      inner = drift
+        + '<path d="M118 160 Q116 140 124 134" stroke="#d6231a" stroke-width="10" fill="none" stroke-linecap="round"/>'
+        + '<circle cx="126" cy="130" r="9" fill="' + WH + '" stroke="' + WHS + '" stroke-width="1.5"/>'
+        + '<text x="150" y="130" font-size="16" fill="#bfeaff" font-weight="800" class="sg-tw">z</text><text x="162" y="116" font-size="12" fill="#bfeaff" font-weight="800" class="sg-tw" style="animation-delay:.5s">z</text>'
+        + sparks(4);
+    } else {
+      const boss = stage === MAX_STAGE;
+      let s = boss ? 1.42 : Math.min(1.28, 0.46 + stage * 0.037);
+      const cx = stage >= 10 ? 104 : 120;
+      let by = 198;
+      if (stage === 1) { s = 0.78; by = 192; }       // Морозко выглядывает из сугроба
+      else if (stage === 2) { s = 0.88; by = 198; }
+      let back = '';
+      if (stage >= 22) back += '<circle cx="' + cx + '" cy="' + (by - 70 * s) + '" r="' + (boss ? 118 : 96) + '" fill="url(#sgAura)" opacity="' + (boss ? 1 : 0.6) + '"/>';
+      else if (stage >= 13) back += '<circle cx="' + cx + '" cy="' + (by - 60 * s) + '" r="' + (60 + stage * 2.5) + '" fill="url(#sgGlow)" opacity="' + (0.35 + (stage - 13) * 0.05).toFixed(2) + '"/>';
+      // олени (позади)
+      const nDeer = stage >= 18 ? 4 : stage >= 14 ? 3 : stage >= 12 ? 2 : stage >= 10 ? 1 : 0;
+      const dx = [150, 171, 192, 213];
+      for (let i = nDeer - 1; i >= 0; i--) back += reindeerSVG(dx[i], 178 + (i % 2) * 3, 0.42, i === 0);
+      // гномы
+      const nGnome = stage >= 17 ? 3 : stage >= 13 ? 2 : stage >= 7 ? 1 : 0;
+      const gc = ['#2f9e57', '#2f6bd6', '#c04bd6'];
+      let front = '';
+      for (let i = 0; i < nGnome; i++) front += gnomeSVG(18 + i * 17, 200, 0.5, gc[i]);
+      if (stage >= 16) front += snegSVG(196, 200, 0.62);
+      const sackX = cx - 46 * s;
+      const sack = stage >= 3 ? sackSVG(sackX, by - 2, Math.min(1.1, 0.5 + s * 0.45), stage >= 6 ? 2 : 1) : '';
+      let santa = figSanta(cx, by, s, stage);
+      let cover = '';
+      if (stage <= 2) { // Морозко ещё стоит по пояс в сугробе
+        cover = '<path d="M30 204 Q60 ' + (stage === 1 ? 158 : 164) + ' 120 ' + (stage === 1 ? 160 : 166) + ' Q180 ' + (stage === 1 ? 158 : 164) + ' 210 204 Z" fill="#eaf5ff" stroke="#b9d8f2" stroke-width="2"/>';
+      }
+      inner = back + sack + front + santa + cover + sparks(stage >= 15 ? 8 : stage >= 8 ? 5 : 3);
+    }
+    return '<svg class="sg-svg stage-' + stage + '" viewBox="0 0 240 210" xmlns="http://www.w3.org/2000/svg">' + defs + ground + inner + '</svg>';
+  }
 
   // ---------- разбор истории операций ----------
   const num2 = x => parseFloat(String(x).replace(/[\s\u00a0\u202f]/g, '').replace(',', '.'));
@@ -506,12 +543,12 @@
     // --- новый год: Дед Мороз ---
     const nyOver = Date.now() > new Date(YEAR + 1, 0, 3, 23, 59, 59).getTime(); // ивент закончился 3 января
     if (D.santa || D.advent || !nyOver) S.push({ th: 'ny', em: ['❄️', '🎁', '⛄', '🦌'], html: () => {
-      const SE = window.SantaEvent, sg = D.santa;
+      const sg = D.santa;
       let h = '<div class="wr-kicker r1">новогодний ивент</div>' + (nyOver ? '<div class="wr-sub r1">20 декабря — 3 января</div>' : '');
       if (sg) {
-        let pic = ''; try { pic = SE && SE.svg ? SE.svg(sg.idx) : ''; } catch (e) {}
-        const name = (SE && SE.stageName) ? SE.stageName(sg.idx) : '';
-        const total = (SE && SE.stagesCount) ? SE.stagesCount() : 24;
+        let pic = ''; try { pic = getSantaSVG(sg.idx); } catch (e) {}
+        const name = SANTA_STAGES[sg.idx] || '';
+        const total = SANTA_STAGES.length;
         if (pic) h += '<div class="wr-santa r2">' + pic + '</div>';
         else h += '<div class="wr-pumpkin r2">🎅</div>';
         h += '<div class="wr-line r3">' + (nyOver ? 'твой Дед Мороз дорос до' : 'твой Дед Мороз сейчас —') + '</div><div class="wr-big sm r3">' + esc(name || ('стадия ' + sg.stage)) + '</div>' +

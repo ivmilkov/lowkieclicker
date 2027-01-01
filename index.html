@@ -4,11 +4,46 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Lowkie Clicker New</title>
-<link rel="stylesheet" href="styles.css?v=20261229a">
-<link rel="stylesheet" href="winter.css?v=20261229a">
-  <link rel="stylesheet" href="santa.css?v=20261229a">
-  <link rel="stylesheet" href="wrapped.css?v=20261229a">
+<link rel="stylesheet" href="styles.css?v=20270102a">
+<script>
+// праздничные файлы подключаются только пока нужны, потом их можно удалить:
+// winter.* (снег, гирлянда, кнопки) до 5 января, santa.* (ивент) до конца января
+var LK_WINTER = Date.now() < new Date(2027,0,5).getTime(), LK_SANTA = Date.now() < new Date(2027,1,1).getTime();
+if(LK_WINTER) document.write('<link rel="stylesheet" href="winter.css?v=20270102a">');
+if(LK_SANTA) document.write('<link rel="stylesheet" href="santa.css?v=20270102a">');
+</script>
+  <link rel="stylesheet" href="wrapped.css?v=20270102a">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+/* спойлер в новостях */
+.spoiler{
+  position:relative;display:inline;cursor:pointer;border-radius:4px;
+  color:transparent;text-shadow:none;user-select:none;-webkit-user-select:none;
+  background-color:rgba(150,175,215,.18);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.6' numOctaves='1' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .85  0 0 0 0 .92  0 0 0 0 1  0 0 0 9 -5.2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size:120px 120px;
+  -webkit-box-decoration-break:clone;box-decoration-break:clone;
+  transition:color .25s;
+}
+.spoiler.open{color:inherit;background:none;animation:none;user-select:auto;-webkit-user-select:auto}
+/* подарки при тапе (скин «дед мороз») */
+.gift-fx{
+  position:fixed;z-index:9100;pointer-events:none;
+  width:var(--s,14px);height:var(--s,14px);border-radius:3px;
+  background:var(--c,#d6231a);
+  box-shadow:0 0 6px rgba(255,255,255,.25);
+  transform:translate(-50%,-50%);
+  animation:giftFly .85s cubic-bezier(.2,.8,.3,1) forwards;
+  will-change:transform,opacity;
+}
+.gift-fx::before{content:"";position:absolute;left:41%;top:0;width:18%;height:100%;background:var(--r,#ffd35a)}
+.gift-fx::after{content:"";position:absolute;top:41%;left:0;height:18%;width:100%;background:var(--r,#ffd35a)}
+@keyframes giftFly{
+  0%{opacity:0;transform:translate(-50%,-50%) scale(.4) rotate(0deg)}
+  12%{opacity:1}
+  100%{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.05) rotate(var(--rot))}
+}
+</style>
 </head>
 <body>
 
@@ -645,7 +680,7 @@
   </div>
 
           <div class="hm-list-container" style="padding-top:10px">
-    <div class="news-item" id="newsPromo" style="display:none">
+    <div class="news-item">
         <div class="news-header">
             <span class="news-subject">🎄 Новогодняя акция</span>
         </div>
@@ -658,7 +693,7 @@
         <div class="news-date">31.12.2026 00:00</div>
     </div>
 
-    <div class="news-item" id="newsSanta" style="display:none">
+    <div class="news-item">
         <div class="news-header">
             <span class="news-subject">🎄 Новогодний ивент в лоуки кликере запущен!</span>
         </div>
@@ -818,11 +853,13 @@
   }, true);
 })();
 </script>
-<script src="script.js?v=20261229a"></script>
-<script src="casino.js?v=20261229a"></script>
-<script src="winter.js?v=20261229a"></script>
-  <script src="santa.js?v=20261229a"></script>
-  <script src="wrapped.js?v=20261229a"></script>
-<script src="cloud.js?v=20261229a"></script>
+<script src="script.js?v=20270102a"></script>
+<script src="casino.js?v=20270102a"></script>
+<script>
+if(LK_WINTER) document.write('<script src="winter.js?v=20270102a"><\/script>');
+if(LK_SANTA) document.write('<script src="santa.js?v=20270102a"><\/script>');
+</script>
+  <script src="wrapped.js?v=20270102a"></script>
+<script src="cloud.js?v=20270102a"></script>
 </body>
 </html>
